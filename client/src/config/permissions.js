@@ -18,7 +18,18 @@ export const PERMISSIONS = {
     read: ["admin", "receptionist", "nurse", "doctor"],
     write: ["admin", "receptionist"],
   },
+  medicalRecords: {
+    // Wider than appointments on purpose: continuity of care means a doctor
+    // reads every patient's history, not only their own patients'.
+    read: ["admin", "doctor", "nurse"],
+    write: ["doctor"],
+    vitals: ["doctor", "nurse"],
+  },
 };
+
+export function canEditVitals(role) {
+  return PERMISSIONS.medicalRecords.vitals.includes(role);
+}
 
 // A doctor sees only their own appointments and may only mark them completed.
 export const SELF_SCOPED_ROLES = ["doctor"];

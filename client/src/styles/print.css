@@ -1,0 +1,50 @@
+/*
+ * Print rules for the medical record view.
+ *
+ * Everything on the page is hidden and only the .printable block is shown,
+ * rather than tagging the app bar, sidebar and buttons individually. That way
+ * a new piece of page furniture cannot accidentally appear on a printed
+ * clinical record just because nobody remembered to mark it.
+ */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .printable,
+  .printable * {
+    visibility: visible;
+  }
+
+  .printable {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+  }
+
+  /* Controls inside the printable block itself: present on screen, not on paper. */
+  .no-print,
+  .no-print * {
+    visibility: hidden !important;
+    display: none !important;
+  }
+
+  /* Cards print as plain sections; borders and shadows waste toner. */
+  .printable .MuiPaper-root {
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  /* Keep a visit's details from splitting across a page break mid-section. */
+  .print-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  @page {
+    margin: 15mm;
+  }
+}

@@ -7,7 +7,9 @@ const Doctor = require("./models/Doctor");
 const Patient = require("./models/Patient");
 const Counter = require("./models/Counter");
 const Appointment = require("./models/Appointment");
+const MedicalRecord = require("./models/MedicalRecord");
 const { ROLE_LIST, ROLES } = require("./constants/roles");
+const { RECORD_STATUSES } = require("./constants/medicalRecord");
 const { APPOINTMENT_STATUSES } = require("./constants/appointment");
 const { todayInClinic, weekdayOf } = require("./utils/datetime");
 
@@ -141,6 +143,80 @@ async function seedAppointments({ patients, doctors, createdBy, today, tomorrow 
   return created;
 }
 
+// Fake clinical detail only. Never seed real patient information.
+const RECORD_TEMPLATES = [
+  {
+    status: RECORD_STATUSES.FINAL,
+    chiefComplaint: "Intermittent chest tightness on exertion for two weeks",
+    vitals: { bloodPressure: "138/86", pulse: 82, temperature: 36.8, weight: 74, height: 171, spo2: 98 },
+    diagnosis: "Stable angina, suspected",
+    clinicalNotes:
+      "Symptoms reproducible on moderate exertion, relieved by rest. Heart sounds normal, no murmur. ECG shows no acute change.",
+    treatmentPlan: "Start antianginal therapy. Exercise ECG in two weeks. Advise on salt and activity.",
+    prescriptions: [
+      { medicineName: "Atenolol", dose: "25 mg", frequency: "Once daily", durationDays: 30, instructions: "Take in the morning" },
+      { medicineName: "Aspirin", dose: "75 mg", frequency: "Once daily", durationDays: 30, instructions: "After food" },
+    ],
+    addendum: "Exercise ECG booked for the 14th. Patient informed by phone.",
+  },
+  {
+    status: RECORD_STATUSES.FINAL,
+    chiefComplaint: "Routine review, on treatment for hypertension",
+    vitals: { bloodPressure: "126/80", pulse: 74, temperature: 36.6, weight: 68, height: 165, spo2: 99 },
+    diagnosis: "Essential hypertension, controlled",
+    clinicalNotes: "Blood pressure at target. No side effects reported. Adherent to medication.",
+    treatmentPlan: "Continue current dose. Review in three months.",
+    prescriptions: [
+      { medicineName: "Amlodipine", dose: "5 mg", frequency: "Once daily", durationDays: 90, instructions: "Evening dose" },
+    ],
+  },
+  {
+    status: RECORD_STATUSES.DRAFT,
+    chiefComplaint: "Persistent dry cough for ten days",
+    vitals: { bloodPressure: "118/76", pulse: 88, temperature: 37.4, spo2: 97 },
+    diagnosis: "",
+    clinicalNotes: "Chest clear on auscultation. No fever at presentation.",
+    treatmentPlan: "",
+    prescriptions: [],
+  },
+];
+
+// Records attach to appointments that are already finished or in progress:
+// a completed visit carries a final record, a checked-in one an open draft.
+async function seedRecords({ appointments, authorByDoctorId }) {
+  const finals = appointments.filter((a) => a.status === "completed");
+  const drafts = appointments.filter((a) => a.status === "checked_in");
+
+  const targets = [finals[0], finals[1], drafts[0]].filter(Boolean);
+  const created = [];
+
+  for (let i = 0; i < targets.length && i < RECORD_TEMPLATES.length; i += 1) {
+    const appointment = targets[i];
+    const { addendum, status, ...fields } = RECORD_TEMPLATES[i];
+    // The author is the doctor who saw the patient, not whoever ran the seed.
+    const author = authorByDoctorId[String(appointment.doctor)];
+
+    created.push(
+      await MedicalRecord.create({
+        ...fields,
+        status,
+        patient: appointment.patient,
+        doctor: appointment.doctor,
+        appointment: appointment._id,
+        visitDate: appointment.date,
+        finalizedAt: status === RECORD_STATUSES.FINAL ? new Date() : null,
+        addenda:
+          addendum && status === RECORD_STATUSES.FINAL
+            ? [{ note: addendum, addedBy: author._id, addedAt: new Date() }]
+            : [],
+        createdBy: author._id,
+      })
+    );
+  }
+
+  return created;
+}
+
 async function seed() {
   if (process.env.NODE_ENV === "production") {
     console.error("Refusing to seed in production.");
@@ -159,11 +235,13 @@ async function seed() {
     Patient.deleteMany({}),
     Counter.deleteMany({}),
     Appointment.deleteMany({}),
+    MedicalRecord.deleteMany({}),
   ]);
 
   // Builds the unique partial index before anything is inserted, so the
   // double-booking guard is provably in place rather than assumed.
   await Appointment.syncIndexes();
+  await MedicalRecord.syncIndexes();
 
   const users = await User.insertMany([
     ...ROLE_LIST.map((role) => ({
@@ -241,6 +319,14 @@ async function seed() {
     tomorrow,
   });
 
+  const records = await seedRecords({
+    appointments,
+    authorByDoctorId: {
+      [String(cardiologist._id)]: doctorUser,
+      [String(paediatrician._id)]: secondDoctorUser,
+    },
+  });
+
   console.log("\nSeeded users (fake data only):\n");
   console.log("  username      | password      | role");
   console.log("  --------------|---------------|-------------");
@@ -253,7 +339,9 @@ async function seed() {
   console.log(`\n  ${departments.length} departments`);
   console.log(`  2 doctor profiles (${doctorUser.name} - Cardiology, ${secondDoctorUser.name} - Paediatrics)`);
   console.log(`  ${PATIENTS.length} patients (PT-0001 to PT-${String(PATIENTS.length).padStart(4, "0")})`);
-  console.log(`  ${appointments.length} appointments (${today} and ${tomorrow})\n`);
+  console.log(`  ${appointments.length} appointments (${today} and ${tomorrow})`);
+  const finalCount = records.filter((r) => r.status === RECORD_STATUSES.FINAL).length;
+  console.log(`  ${records.length} medical records (${finalCount} final, ${records.length - finalCount} draft)\n`);
 
   await mongoose.disconnect();
 }

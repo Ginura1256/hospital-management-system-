@@ -8,5 +8,6 @@ router.use("/departments", require("./department.routes"));
 router.use("/doctors", require("./doctor.routes"));
 router.use("/patients", require("./patient.routes"));
 router.use("/appointments", require("./appointment.routes"));
+router.use("/records", require("./medicalRecord.routes"));
 
 module.exports = router;

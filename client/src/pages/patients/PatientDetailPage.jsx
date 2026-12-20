@@ -20,7 +20,8 @@ import PageHeader from "../../components/PageHeader";
 import { patientsApi } from "../../api/resources";
 import { apiMessage } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
-import { canWrite } from "../../config/permissions";
+import { canRead, canWrite } from "../../config/permissions";
+import HistoryTimeline from "../records/HistoryTimeline";
 
 function Field({ label, value }) {
   return (
@@ -41,6 +42,10 @@ export default function PatientDetailPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const mayWrite = canWrite(user.role, "patients");
+  // Every role can read a patient, but clinical history is narrower. Roles
+  // without access get no History tab at all rather than one that only ever
+  // reports a permission error.
+  const maySeeHistory = canRead(user.role, "medicalRecords");
 
   const [patient, setPatient] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -90,7 +95,7 @@ export default function PatientDetailPage() {
       <Card>
         <Tabs value={tab} onChange={(_e, v) => setTab(v)} sx={{ px: 2, pt: 1 }}>
           <Tab label="Details" />
-          <Tab label="History" />
+          {maySeeHistory && <Tab label="History" />}
         </Tabs>
         <Divider />
 
@@ -140,16 +145,7 @@ export default function PatientDetailPage() {
             </Stack>
           )}
 
-          {tab === 1 && (
-            <Box sx={{ py: 6, textAlign: "center" }}>
-              <Typography color="text.secondary">
-                Medical history will appear here once consultations are recorded.
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Added in Phase 4.
-              </Typography>
-            </Box>
-          )}
+          {tab === 1 && maySeeHistory && <HistoryTimeline patientId={id} />}
         </CardContent>
       </Card>
     </>

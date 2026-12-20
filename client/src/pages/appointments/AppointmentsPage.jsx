@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Alert, Button, Snackbar, Stack } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import PageHeader from "../../components/PageHeader";
@@ -18,9 +19,11 @@ import RescheduleDialog from "./RescheduleDialog";
 import CancelDialog from "./CancelDialog";
 
 export default function AppointmentsPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const mayBook = canWrite(user.role, "appointments");
   const ownOnly = isSelfScoped(user.role);
+  const mayConsult = canWrite(user.role, "medicalRecords");
 
   const [date, setDate] = useState(today());
   const [doctorId, setDoctorId] = useState("");
@@ -126,8 +129,11 @@ export default function AppointmentsPage() {
         <AppointmentRowActions
           row={params.row}
           mayWrite={mayBook}
-          // A doctor's only permitted move is checked_in -> completed.
-          mayComplete={mayBook || ownOnly}
+          // Admin and receptionist can close a visit nobody documented. A
+          // doctor completes it by finalising the consultation instead.
+          mayComplete={mayBook}
+          mayConsult={mayConsult}
+          onStartConsultation={() => navigate(`/consultations/${params.row._id}`)}
           onCheckIn={() =>
             runAction(
               () => appointmentsApi.setStatus(params.row._id, "checked_in"),

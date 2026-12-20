@@ -10,11 +10,13 @@ export default function AppointmentRowActions({
   row,
   mayWrite,
   mayComplete,
+  mayConsult,
   onCheckIn,
   onComplete,
   onNoShow,
   onReschedule,
   onCancel,
+  onStartConsultation,
 }) {
   const [anchor, setAnchor] = useState(null);
 
@@ -35,9 +37,18 @@ export default function AppointmentRowActions({
   if (mayWrite && row.status === "scheduled") {
     actions.push({ label: "Check in", onClick: onCheckIn });
   }
+
+  // For a doctor, documenting the visit is what completes it: finalising the
+  // consultation moves the appointment to completed. "Mark completed" is not
+  // offered to them, because using it would leave the visit undocumented and
+  // the record could then never be created.
+  if (mayConsult && row.status === "checked_in") {
+    actions.push({ label: "Start consultation", onClick: onStartConsultation });
+  }
   if (mayComplete && row.status === "checked_in") {
     actions.push({ label: "Mark completed", onClick: onComplete });
   }
+
   if (mayWrite && row.status === "scheduled") {
     actions.push({ label: "Mark no show", onClick: onNoShow });
   }

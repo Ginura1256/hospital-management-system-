@@ -219,4 +219,31 @@ async function cancel(id, reason, user) {
   return appointment.populate(POPULATE);
 }
 
-module.exports = { list, getById, book, reschedule, updateStatus, cancel, doctorProfileFor };
+// Used when a consultation is finalised. Goes through the same transition
+// table as every other status move rather than writing the field directly, so
+// there is one definition of what may follow what. An appointment that is
+// already completed is accepted unchanged: the record still belongs to it.
+async function completeForConsultation(appointment) {
+  if (appointment.status === APPOINTMENT_STATUSES.COMPLETED) return appointment;
+
+  if (!canTransition(appointment.status, APPOINTMENT_STATUSES.COMPLETED)) {
+    throw ApiError.badRequest(
+      `Cannot complete an appointment that is ${appointment.status}`
+    );
+  }
+
+  appointment.status = APPOINTMENT_STATUSES.COMPLETED;
+  await appointment.save();
+  return appointment;
+}
+
+module.exports = {
+  list,
+  getById,
+  book,
+  reschedule,
+  updateStatus,
+  cancel,
+  doctorProfileFor,
+  completeForConsultation,
+};

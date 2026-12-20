@@ -30,6 +30,16 @@ const PERMISSIONS = Object.freeze({
     // Reading free slots is needed to book, and harmless to see otherwise.
     slots: [ROLES.ADMIN, ROLES.RECEPTIONIST, ROLES.NURSE, ROLES.DOCTOR],
   },
+  medicalRecords: {
+    // Deliberately wider than appointments: a doctor reads every patient's
+    // records, not only their own patients', because continuity of care needs
+    // the previous visit. Writing stays restricted to the owning doctor, which
+    // the service enforces per record.
+    read: [ROLES.ADMIN, ROLES.DOCTOR, ROLES.NURSE],
+    write: [ROLES.DOCTOR],
+    // A nurse may record observations on a draft, nothing else.
+    vitals: [ROLES.DOCTOR, ROLES.NURSE],
+  },
 });
 
 // Roles whose appointment access is limited to their own records.

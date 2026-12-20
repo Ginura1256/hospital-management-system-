@@ -35,3 +35,18 @@ export const appointmentsApi = {
   cancel: (id, cancelReason) =>
     client.patch(`/appointments/${id}/cancel`, { cancelReason }).then((r) => r.data.data),
 };
+
+export const recordsApi = {
+  get: (id) => client.get(`/records/${id}`).then((r) => r.data.data),
+  // Returns null when the appointment has no record yet, so the consultation
+  // screen can decide between reopening a draft and starting one.
+  byAppointment: (appointmentId) =>
+    client.get(`/records/by-appointment/${appointmentId}`).then((r) => r.data.data),
+  create: (appointment) => client.post("/records", { appointment }).then((r) => r.data.data),
+  update: (id, body) => client.patch(`/records/${id}`, body).then((r) => r.data.data),
+  finalize: (id) => client.patch(`/records/${id}/finalize`).then((r) => r.data.data),
+  addAddendum: (id, note) =>
+    client.post(`/records/${id}/addenda`, { note }).then((r) => r.data.data),
+  forPatient: (patientId, params) =>
+    client.get(`/patients/${patientId}/records`, { params }).then((r) => r.data),
+};
