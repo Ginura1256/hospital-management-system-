@@ -11,6 +11,7 @@ export default function AppointmentRowActions({
   mayWrite,
   mayComplete,
   mayConsult,
+  mayRecordVitals,
   onCheckIn,
   onComplete,
   onNoShow,
@@ -44,6 +45,12 @@ export default function AppointmentRowActions({
   // the record could then never be created.
   if (mayConsult && row.status === "checked_in") {
     actions.push({ label: "Start consultation", onClick: onStartConsultation });
+  }
+
+  // Same destination, different wording: a nurse opens the consultation to
+  // record observations, not to write it up.
+  if (mayRecordVitals && row.status === "checked_in") {
+    actions.push({ label: "Record vitals", onClick: onStartConsultation });
   }
   if (mayComplete && row.status === "checked_in") {
     actions.push({ label: "Mark completed", onClick: onComplete });

@@ -21,10 +21,11 @@ import {
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import PrintIcon from "@mui/icons-material/Print";
+import EditIcon from "@mui/icons-material/Edit";
 import { recordsApi } from "../../api/resources";
 import { apiMessage } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
-import { canWrite } from "../../config/permissions";
+import { canEditVitals, canWrite } from "../../config/permissions";
 import { formatDate } from "../../utils/dates";
 
 function Field({ label, value }) {
@@ -108,8 +109,15 @@ export default function RecordView() {
   if (error) return <Alert severity="error">{error}</Alert>;
 
   const isFinal = record.status === "final";
-  // The server also checks ownership; this only decides whether to offer the box.
-  const mayAddAddendum = isFinal && canWrite(user.role, "medicalRecords");
+  // The server also checks ownership; this only decides what to offer.
+  const ownsRecord = String(record.doctor?.user?._id ?? "") === String(user._id ?? "");
+  const mayAddAddendum = isFinal && canWrite(user.role, "medicalRecords") && ownsRecord;
+
+  // A draft reached from the patient history would otherwise be a dead end:
+  // read-only, with no way back to the consultation that can still be edited.
+  const mayResume =
+    !isFinal && canEditVitals(user.role) && (ownsRecord || !canWrite(user.role, "medicalRecords"));
+  const appointmentId = record.appointment?._id ?? record.appointment;
   const vitals = record.vitals || {};
   const hasVitals = VITALS.some(([, key]) => vitals[key] !== undefined && vitals[key] !== "");
 
@@ -120,6 +128,15 @@ export default function RecordView() {
           Back
         </Button>
         <Box sx={{ flex: 1 }} />
+        {mayResume && appointmentId && (
+          <Button
+            variant="contained"
+            startIcon={<EditIcon />}
+            onClick={() => navigate(`/consultations/${appointmentId}`)}
+          >
+            {canWrite(user.role, "medicalRecords") ? "Continue editing" : "Record vitals"}
+          </Button>
+        )}
         <Button startIcon={<PrintIcon />} onClick={() => window.print()}>
           Print
         </Button>

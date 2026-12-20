@@ -10,7 +10,7 @@ import useResourceList from "../../hooks/useResourceList";
 import { appointmentsApi, doctorsApi } from "../../api/resources";
 import { apiMessage } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
-import { canWrite, isSelfScoped } from "../../config/permissions";
+import { canEditVitals, canWrite, isSelfScoped } from "../../config/permissions";
 import { formatDate, today } from "../../utils/dates";
 import AppointmentFilters from "./AppointmentFilters";
 import AppointmentRowActions from "./AppointmentRowActions";
@@ -24,6 +24,9 @@ export default function AppointmentsPage() {
   const mayBook = canWrite(user.role, "appointments");
   const ownOnly = isSelfScoped(user.role);
   const mayConsult = canWrite(user.role, "medicalRecords");
+  // A nurse cannot open a consultation, but may record vitals on one. Without
+  // this the server capability would exist with nothing in the UI linking to it.
+  const mayRecordVitals = !mayConsult && canEditVitals(user.role);
 
   const [date, setDate] = useState(today());
   const [doctorId, setDoctorId] = useState("");
@@ -133,6 +136,7 @@ export default function AppointmentsPage() {
           // doctor completes it by finalising the consultation instead.
           mayComplete={mayBook}
           mayConsult={mayConsult}
+          mayRecordVitals={mayRecordVitals}
           onStartConsultation={() => navigate(`/consultations/${params.row._id}`)}
           onCheckIn={() =>
             runAction(
