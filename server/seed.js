@@ -8,6 +8,11 @@ const Patient = require("./models/Patient");
 const Counter = require("./models/Counter");
 const Appointment = require("./models/Appointment");
 const MedicalRecord = require("./models/MedicalRecord");
+const LabTest = require("./models/LabTest");
+const LabRequest = require("./models/LabRequest");
+const Medicine = require("./models/Medicine");
+const Dispensing = require("./models/Dispensing");
+const { LAB_STATUSES } = require("./constants/lab");
 const { ROLE_LIST, ROLES } = require("./constants/roles");
 const { RECORD_STATUSES } = require("./constants/medicalRecord");
 const { APPOINTMENT_STATUSES } = require("./constants/appointment");
@@ -217,6 +222,83 @@ async function seedRecords({ appointments, authorByDoctorId }) {
   return created;
 }
 
+const LAB_TESTS = [
+  ["Full Blood Count", "FBC", 1200, "blood", "Hb 13-17 g/dL, WBC 4-11 x10^9/L"],
+  ["Fasting Blood Sugar", "FBS", 450, "blood", "70-100 mg/dL"],
+  ["Lipid Profile", "LIPID", 2800, "blood", "Total cholesterol < 200 mg/dL"],
+  ["Liver Function Test", "LFT", 3200, "blood", "ALT 7-56 U/L, AST 10-40 U/L"],
+  ["Renal Function Test", "RFT", 2900, "blood", "Creatinine 0.7-1.3 mg/dL"],
+  ["Urine Full Report", "UFR", 650, "urine", "No protein, no glucose"],
+  ["C-Reactive Protein", "CRP", 1800, "blood", "< 5 mg/L"],
+  ["Thyroid Stimulating Hormone", "TSH", 2400, "blood", "0.4-4.0 mIU/L"],
+];
+
+// name, generic, form, strength, unitPrice, quantity, reorderLevel, batch, expiry offset in days
+const MEDICINES = [
+  ["Paracetamol", "Paracetamol", "tablet", "500 mg", 5, 1200, 200, "PCM-2291", 420],
+  ["Amoxicillin", "Amoxicillin", "capsule", "250 mg", 14, 480, 100, "AMX-1180", 300],
+  ["Atenolol", "Atenolol", "tablet", "25 mg", 9, 360, 80, "ATN-7741", 540],
+  ["Amlodipine", "Amlodipine", "tablet", "5 mg", 11, 540, 100, "AML-3320", 610],
+  ["Aspirin", "Acetylsalicylic acid", "tablet", "75 mg", 4, 900, 150, "ASP-5512", 480],
+  ["Metformin", "Metformin HCl", "tablet", "500 mg", 7, 760, 150, "MET-2043", 395],
+  ["Omeprazole", "Omeprazole", "capsule", "20 mg", 16, 310, 60, "OMP-8890", 350],
+  ["Salbutamol Inhaler", "Salbutamol", "inhaler", "100 mcg", 950, 45, 10, "SAL-1107", 330],
+  ["Cetirizine", "Cetirizine", "tablet", "10 mg", 6, 620, 120, "CTZ-6654", 500],
+  // Deliberate alert cases, so the pharmacy badges have something to show.
+  ["Ceftriaxone", "Ceftriaxone", "injection", "1 g", 480, 8, 25, "CFT-9031", 260],
+  ["Ibuprofen", "Ibuprofen", "tablet", "400 mg", 8, 280, 60, "IBU-4417", 18],
+  ["Cough Syrup", "Dextromethorphan", "syrup", "100 ml", 320, 60, 20, "DXM-2250", -12],
+];
+
+function expiryIn(days) {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// Three requests in three different states, so the lab worklist tabs are all
+// populated on a fresh seed.
+async function seedLab({ tests, records, labUser }) {
+  const draft = records.find((r) => r.status === "draft") || records[0];
+  if (!draft) return [];
+
+  const picks = [tests[0], tests[1], tests[6]];
+  const states = [LAB_STATUSES.REQUESTED, LAB_STATUSES.SAMPLE_COLLECTED, LAB_STATUSES.RESULTED];
+  const created = [];
+
+  for (let i = 0; i < picks.length; i += 1) {
+    const test = picks[i];
+    const status = states[i];
+
+    created.push(
+      await LabRequest.create({
+        patient: draft.patient,
+        doctor: draft.doctor,
+        medicalRecord: draft._id,
+        test: test._id,
+        priceAtRequest: test.price,
+        priority: i === 2 ? "urgent" : "routine",
+        clinicalNote: "Persistent cough, rule out infection",
+        status,
+        ...(status !== LAB_STATUSES.REQUESTED && {
+          collectedBy: labUser._id,
+          collectedAt: new Date(),
+        }),
+        ...(status === LAB_STATUSES.RESULTED && {
+          resultValue: "8.4",
+          resultUnit: "mg/L",
+          resultNotes: "Mildly raised, consistent with a viral illness.",
+          flag: "abnormal",
+          resultedBy: labUser._id,
+          resultedAt: new Date(),
+        }),
+      })
+    );
+  }
+
+  return created;
+}
+
 async function seed() {
   if (process.env.NODE_ENV === "production") {
     console.error("Refusing to seed in production.");
@@ -236,12 +318,18 @@ async function seed() {
     Counter.deleteMany({}),
     Appointment.deleteMany({}),
     MedicalRecord.deleteMany({}),
+    LabTest.deleteMany({}),
+    LabRequest.deleteMany({}),
+    Medicine.deleteMany({}),
+    Dispensing.deleteMany({}),
   ]);
 
   // Builds the unique partial index before anything is inserted, so the
   // double-booking guard is provably in place rather than assumed.
   await Appointment.syncIndexes();
   await MedicalRecord.syncIndexes();
+  await Dispensing.syncIndexes();
+  await LabTest.syncIndexes();
 
   const users = await User.insertMany([
     ...ROLE_LIST.map((role) => ({
@@ -319,12 +407,44 @@ async function seed() {
     tomorrow,
   });
 
+  const labTests = await LabTest.insertMany(
+    LAB_TESTS.map(([name, code, price, sampleType, referenceRange]) => ({
+      name,
+      code,
+      price,
+      sampleType,
+      referenceRange,
+    }))
+  );
+
+  const medicines = await Medicine.insertMany(
+    MEDICINES.map(
+      ([name, genericName, form, strength, unitPrice, quantity, reorderLevel, batchNo, days]) => ({
+        name,
+        genericName,
+        form,
+        strength,
+        unitPrice,
+        quantity,
+        reorderLevel,
+        batchNo,
+        expiryDate: expiryIn(days),
+      })
+    )
+  );
+
   const records = await seedRecords({
     appointments,
     authorByDoctorId: {
       [String(cardiologist._id)]: doctorUser,
       [String(paediatrician._id)]: secondDoctorUser,
     },
+  });
+
+  const labRequests = await seedLab({
+    tests: labTests,
+    records,
+    labUser: users.find((u) => u.role === ROLES.LAB),
   });
 
   console.log("\nSeeded users (fake data only):\n");
@@ -341,7 +461,11 @@ async function seed() {
   console.log(`  ${PATIENTS.length} patients (PT-0001 to PT-${String(PATIENTS.length).padStart(4, "0")})`);
   console.log(`  ${appointments.length} appointments (${today} and ${tomorrow})`);
   const finalCount = records.filter((r) => r.status === RECORD_STATUSES.FINAL).length;
-  console.log(`  ${records.length} medical records (${finalCount} final, ${records.length - finalCount} draft)\n`);
+  console.log(`  ${records.length} medical records (${finalCount} final, ${records.length - finalCount} draft)`);
+  console.log(`  ${labTests.length} lab tests, ${labRequests.length} lab requests`);
+  console.log(
+    `  ${medicines.length} medicines (1 low stock, 1 expiring soon, 1 expired)\n`
+  );
 
   await mongoose.disconnect();
 }

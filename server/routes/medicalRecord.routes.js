@@ -38,6 +38,16 @@ router.patch(
 
 router.patch("/:id/finalize", authorize(...can.write), validId, controller.finalize);
 
+// Lab requests raised during this consultation. Guarded by the lab-request
+// matrix minus lab staff: the bench reaches requests through its own worklist,
+// never through a medical record.
+router.get(
+  "/:id/lab-requests",
+  authorize(...can.read),
+  validId,
+  require("../controllers/labRequest.controller").listForRecord
+);
+
 router.post(
   "/:id/addenda",
   authorize(...can.write),

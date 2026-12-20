@@ -26,6 +26,7 @@ import { recordsApi } from "../../api/resources";
 import { apiMessage } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { canEditVitals, canWrite } from "../../config/permissions";
+import LabStatusChip, { FlagChip } from "../../components/LabStatusChip";
 import { formatDate } from "../../utils/dates";
 
 function Field({ label, value }) {
@@ -67,6 +68,7 @@ export default function RecordView() {
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [labRequests, setLabRequests] = useState([]);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [addError, setAddError] = useState("");
@@ -78,6 +80,13 @@ export default function RecordView() {
       .then(setRecord)
       .catch((err) => setError(apiMessage(err, "Could not load this record")))
       .finally(() => setLoading(false));
+
+    // Lab results belong to the visit, so they print with it. A failure here
+    // must not blank the record itself.
+    recordsApi
+      .labRequests(id)
+      .then(setLabRequests)
+      .catch(() => setLabRequests([]));
   }, [id]);
 
   useEffect(() => {
@@ -239,6 +248,53 @@ export default function RecordView() {
                               {line.durationDays ? `${line.durationDays} days` : "-"}
                             </TableCell>
                             <TableCell>{line.instructions || "-"}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </Paper>
+                </Section>
+              )}
+
+              {labRequests.length > 0 && (
+                <Section title="Laboratory">
+                  <Paper variant="outlined">
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Test</TableCell>
+                          <TableCell>Status</TableCell>
+                          <TableCell>Result</TableCell>
+                          <TableCell>Reference</TableCell>
+                          <TableCell>Notes</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {labRequests.map((r) => (
+                          <TableRow key={r._id}>
+                            <TableCell>
+                              {r.test?.name}
+                              {r.priority === "urgent" && (
+                                <Chip size="small" color="error" label="Urgent" sx={{ ml: 1 }} />
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <LabStatusChip status={r.status} />
+                            </TableCell>
+                            <TableCell>
+                              {r.status === "resulted" ? (
+                                <Stack direction="row" spacing={1} alignItems="center">
+                                  <span>
+                                    {r.resultValue} {r.resultUnit}
+                                  </span>
+                                  <FlagChip flag={r.flag} />
+                                </Stack>
+                              ) : (
+                                "-"
+                              )}
+                            </TableCell>
+                            <TableCell>{r.test?.referenceRange || "-"}</TableCell>
+                            <TableCell>{r.resultNotes || "-"}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>

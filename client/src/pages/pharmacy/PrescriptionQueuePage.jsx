@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  CircularProgress,
+  Divider,
+  Paper,
+  Snackbar,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Typography,
+} from "@mui/material";
+import PageHeader from "../../components/PageHeader";
+import { pharmacyApi } from "../../api/resources";
+import { apiMessage } from "../../api/client";
+import { formatDate } from "../../utils/dates";
+import DispenseDialog from "./DispenseDialog";
+
+export default function PrescriptionQueuePage() {
+  const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [dispensing, setDispensing] = useState(null);
+  const [toast, setToast] = useState("");
+
+  const load = useCallback(() => {
+    setLoading(true);
+    pharmacyApi
+      .queue({ limit: 25 })
+      .then((res) => {
+        setItems(res.items);
+        setTotal(res.pagination.total);
+      })
+      .catch((err) => setError(apiMessage(err, "Could not load the queue")))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(load, [load]);
+
+  if (loading) {
+    return (
+      <Box sx={{ display: "grid", placeItems: "center", minHeight: "40vh" }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Prescription Queue"
+        subtitle={`${total} finalised consultation${total === 1 ? "" : "s"} with medicines still to hand over`}
+      />
+
+      <Stack spacing={2}>
+        {error && <Alert severity="error">{error}</Alert>}
+
+        {!items.length && (
+          <Paper variant="outlined" sx={{ p: 6, textAlign: "center" }}>
+            <Typography color="text.secondary">
+              Nothing waiting. Every prescription has been dispensed.
+            </Typography>
+          </Paper>
+        )}
+
+        {items.map((record) => {
+          const pending = record.prescriptions.filter((p) => !p.dispensed);
+
+          return (
+            <Card key={record._id}>
+              <CardContent>
+                <Stack spacing={2}>
+                  <Stack
+                    direction="row"
+                    justifyContent="space-between"
+                    alignItems="center"
+                    flexWrap="wrap"
+                    useFlexGap
+                  >
+                    <Box>
+                      <Typography variant="subtitle1">
+                        {record.patient?.firstName} {record.patient?.lastName}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {record.patient?.patientId} - {formatDate(record.visitDate)} -{" "}
+                        {record.doctorName}
+                      </Typography>
+                    </Box>
+                    <Chip
+                      size="small"
+                      color="warning"
+                      label={`${pending.length} to dispense`}
+                    />
+                  </Stack>
+
+                  <Divider />
+
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Medicine</TableCell>
+                        <TableCell>Dose</TableCell>
+                        <TableCell>Frequency</TableCell>
+                        <TableCell>Days</TableCell>
+                        <TableCell>Instructions</TableCell>
+                        <TableCell align="right">Action</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {record.prescriptions.map((line) => (
+                        <TableRow key={line._id}>
+                          <TableCell>{line.medicineName}</TableCell>
+                          <TableCell>{line.dose || "-"}</TableCell>
+                          <TableCell>{line.frequency || "-"}</TableCell>
+                          <TableCell>{line.durationDays || "-"}</TableCell>
+                          <TableCell>{line.instructions || "-"}</TableCell>
+                          <TableCell align="right">
+                            {line.dispensed ? (
+                              <Chip size="small" color="success" label="Dispensed" />
+                            ) : (
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                onClick={() => setDispensing({ record, line })}
+                              >
+                                Dispense
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </Stack>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </Stack>
+
+      <DispenseDialog
+        open={Boolean(dispensing)}
+        record={dispensing?.record}
+        line={dispensing?.line}
+        onClose={() => setDispensing(null)}
+        onSaved={() => {
+          setDispensing(null);
+          setToast("Dispensed and stock updated");
+          load();
+        }}
+      />
+
+      <Snackbar
+        open={Boolean(toast)}
+        autoHideDuration={3000}
+        onClose={() => setToast("")}
+        message={toast}
+      />
+    </>
+  );
+}

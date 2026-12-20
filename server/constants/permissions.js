@@ -40,6 +40,28 @@ const PERMISSIONS = Object.freeze({
     // A nurse may record observations on a draft, nothing else.
     vitals: [ROLES.DOCTOR, ROLES.NURSE],
   },
+  labTests: {
+    // The catalogue is a price list; a doctor needs it to order.
+    read: [ROLES.ADMIN, ROLES.LAB, ROLES.DOCTOR],
+    write: [ROLES.ADMIN, ROLES.LAB],
+  },
+  labRequests: {
+    read: [ROLES.ADMIN, ROLES.LAB, ROLES.DOCTOR],
+    // Ordering belongs to the doctor who is seeing the patient.
+    create: [ROLES.DOCTOR],
+    // Collecting a sample and entering a result belong to the lab bench.
+    process: [ROLES.LAB],
+    cancel: [ROLES.DOCTOR],
+  },
+  medicines: {
+    // A doctor reads the list to know what the pharmacy actually stocks.
+    read: [ROLES.ADMIN, ROLES.PHARMACIST, ROLES.DOCTOR],
+    write: [ROLES.ADMIN, ROLES.PHARMACIST],
+  },
+  pharmacy: {
+    read: [ROLES.ADMIN, ROLES.PHARMACIST],
+    dispense: [ROLES.ADMIN, ROLES.PHARMACIST],
+  },
 });
 
 // Roles whose appointment access is limited to their own records.

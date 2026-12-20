@@ -25,10 +25,32 @@ export const PERMISSIONS = {
     write: ["doctor"],
     vitals: ["doctor", "nurse"],
   },
+  labTests: {
+    read: ["admin", "lab", "doctor"],
+    write: ["admin", "lab"],
+  },
+  labRequests: {
+    read: ["admin", "lab", "doctor"],
+    create: ["doctor"],
+    process: ["lab"],
+    cancel: ["doctor"],
+  },
+  medicines: {
+    read: ["admin", "pharmacist", "doctor"],
+    write: ["admin", "pharmacist"],
+  },
+  pharmacy: {
+    read: ["admin", "pharmacist"],
+    dispense: ["admin", "pharmacist"],
+  },
 };
 
 export function canEditVitals(role) {
   return PERMISSIONS.medicalRecords.vitals.includes(role);
+}
+
+export function can(role, resource, action) {
+  return PERMISSIONS[resource]?.[action]?.includes(role) ?? false;
 }
 
 // A doctor sees only their own appointments and may only mark them completed.

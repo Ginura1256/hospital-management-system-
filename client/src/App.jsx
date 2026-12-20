@@ -13,6 +13,10 @@ import PatientDetailPage from "./pages/patients/PatientDetailPage";
 import AppointmentsPage from "./pages/appointments/AppointmentsPage";
 import ConsultationPage from "./pages/consultation/ConsultationPage";
 import RecordView from "./pages/records/RecordView";
+import LabCataloguePage from "./pages/lab/LabCataloguePage";
+import LabWorklistPage from "./pages/lab/LabWorklistPage";
+import MedicinesPage from "./pages/pharmacy/MedicinesPage";
+import PrescriptionQueuePage from "./pages/pharmacy/PrescriptionQueuePage";
 
 const WRITES_PATIENTS = ["admin", "receptionist", "nurse"];
 const READS_APPOINTMENTS = ["admin", "receptionist", "nurse", "doctor"];
@@ -20,6 +24,10 @@ const READS_RECORDS = ["admin", "doctor", "nurse"];
 // A consultation is opened by the clinician who works in it. Admin reads
 // finished records, but has no business in a live consultation screen.
 const RUNS_CONSULTATION = ["doctor", "nurse"];
+const LAB_CATALOGUE = ["admin", "lab"];
+const LAB_WORKLIST = ["admin", "lab"];
+const READS_MEDICINES = ["admin", "pharmacist", "doctor"];
+const PHARMACY = ["admin", "pharmacist"];
 
 export default function App() {
   return (
@@ -50,6 +58,22 @@ export default function App() {
 
               <Route element={<ProtectedRoute roles={RUNS_CONSULTATION} />}>
                 <Route path="/consultations/:appointmentId" element={<ConsultationPage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute roles={LAB_WORKLIST} />}>
+                <Route path="/lab/worklist" element={<LabWorklistPage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute roles={LAB_CATALOGUE} />}>
+                <Route path="/lab/catalogue" element={<LabCataloguePage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute roles={READS_MEDICINES} />}>
+                <Route path="/pharmacy/medicines" element={<MedicinesPage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute roles={PHARMACY} />}>
+                <Route path="/pharmacy/queue" element={<PrescriptionQueuePage />} />
               </Route>
 
               <Route element={<ProtectedRoute roles={["admin"]} />}>

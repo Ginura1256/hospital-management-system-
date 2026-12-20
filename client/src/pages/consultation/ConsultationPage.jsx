@@ -25,6 +25,7 @@ import { canEditVitals, canWrite } from "../../config/permissions";
 import { formatDate } from "../../utils/dates";
 import VitalsForm from "./VitalsForm";
 import PrescriptionLines from "./PrescriptionLines";
+import LabRequestSection from "./LabRequestSection";
 
 const EMPTY = {
   chiefComplaint: "",
@@ -362,14 +363,12 @@ export default function ConsultationPage() {
               </CardContent>
             </Card>
 
-            <Card variant="outlined" sx={{ borderStyle: "dashed" }}>
+            <Card>
               <CardContent>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Lab requests
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Ordering lab tests from a consultation arrives in Phase 5.
-                </Typography>
+                <LabRequestSection
+                  recordId={record._id}
+                  canOrder={isDoctor && !isFinal}
+                />
               </CardContent>
             </Card>
 

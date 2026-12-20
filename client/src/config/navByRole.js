@@ -3,7 +3,11 @@ import ApartmentIcon from "@mui/icons-material/Apartment";
 import MedicalServicesIcon from "@mui/icons-material/MedicalServices";
 import PeopleIcon from "@mui/icons-material/People";
 import EventNoteIcon from "@mui/icons-material/EventNote";
-import { canRead, canWrite } from "./permissions";
+import ScienceIcon from "@mui/icons-material/Science";
+import BiotechIcon from "@mui/icons-material/Biotech";
+import LocalPharmacyIcon from "@mui/icons-material/LocalPharmacy";
+import InventoryIcon from "@mui/icons-material/Inventory2";
+import { can, canRead, canWrite } from "./permissions";
 
 // Menu items are derived from the same matrix the server enforces, so the sidebar
 // cannot drift from the API. Departments is admin-only because a read-only
@@ -27,6 +31,32 @@ const ITEMS = [
     to: "/doctors",
     icon: MedicalServicesIcon,
     show: (role) => canRead(role, "doctors"),
+  },
+  {
+    label: "Lab Worklist",
+    to: "/lab/worklist",
+    icon: BiotechIcon,
+    // The bench works the list; a doctor follows their own orders from the
+    // consultation screen, so this entry is for lab and admin only.
+    show: (role) => can(role, "labRequests", "process") || role === "admin",
+  },
+  {
+    label: "Lab Tests",
+    to: "/lab/catalogue",
+    icon: ScienceIcon,
+    show: (role) => can(role, "labTests", "write"),
+  },
+  {
+    label: "Prescriptions",
+    to: "/pharmacy/queue",
+    icon: LocalPharmacyIcon,
+    show: (role) => can(role, "pharmacy", "read"),
+  },
+  {
+    label: "Medicines",
+    to: "/pharmacy/medicines",
+    icon: InventoryIcon,
+    show: (role) => can(role, "medicines", "read"),
   },
   {
     label: "Departments",

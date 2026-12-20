@@ -49,4 +49,31 @@ export const recordsApi = {
     client.post(`/records/${id}/addenda`, { note }).then((r) => r.data.data),
   forPatient: (patientId, params) =>
     client.get(`/patients/${patientId}/records`, { params }).then((r) => r.data),
+  labRequests: (recordId) =>
+    client.get(`/records/${recordId}/lab-requests`).then((r) => r.data.data),
+};
+
+export const labTestsApi = createResourceApi("/lab-tests");
+
+export const labRequestsApi = {
+  list: (params) => client.get("/lab-requests", { params }).then((r) => r.data),
+  get: (id) => client.get(`/lab-requests/${id}`).then((r) => r.data.data),
+  create: (body) => client.post("/lab-requests", body).then((r) => r.data.data),
+  collect: (id) => client.patch(`/lab-requests/${id}/collect`).then((r) => r.data.data),
+  result: (id, body) => client.patch(`/lab-requests/${id}/result`, body).then((r) => r.data.data),
+  cancel: (id, cancelReason) =>
+    client.patch(`/lab-requests/${id}/cancel`, { cancelReason }).then((r) => r.data.data),
+};
+
+export const medicinesApi = {
+  ...createResourceApi("/medicines"),
+  restock: (id, body) => client.patch(`/medicines/${id}/restock`, body).then((r) => r.data.data),
+};
+
+export const pharmacyApi = {
+  queue: (params) => client.get("/pharmacy/prescriptions", { params }).then((r) => r.data),
+  queueItem: (id) => client.get(`/pharmacy/prescriptions/${id}`).then((r) => r.data.data),
+  dispense: (body) => client.post("/pharmacy/dispense", body).then((r) => r.data.data),
+  dispensings: (params) => client.get("/pharmacy/dispensings", { params }).then((r) => r.data),
+  alerts: () => client.get("/pharmacy/alerts").then((r) => r.data.data),
 };
