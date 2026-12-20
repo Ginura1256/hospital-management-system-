@@ -10,8 +10,10 @@ import DoctorsPage from "./pages/doctors/DoctorsPage";
 import PatientsPage from "./pages/patients/PatientsPage";
 import PatientFormPage from "./pages/patients/PatientFormPage";
 import PatientDetailPage from "./pages/patients/PatientDetailPage";
+import AppointmentsPage from "./pages/appointments/AppointmentsPage";
 
 const WRITES_PATIENTS = ["admin", "receptionist", "nurse"];
+const READS_APPOINTMENTS = ["admin", "receptionist", "nurse", "doctor"];
 
 export default function App() {
   return (
@@ -30,6 +32,10 @@ export default function App() {
               <Route element={<ProtectedRoute roles={WRITES_PATIENTS} />}>
                 <Route path="/patients/new" element={<PatientFormPage />} />
                 <Route path="/patients/:id/edit" element={<PatientFormPage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute roles={READS_APPOINTMENTS} />}>
+                <Route path="/appointments" element={<AppointmentsPage />} />
               </Route>
 
               <Route element={<ProtectedRoute roles={["admin"]} />}>

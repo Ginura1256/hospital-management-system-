@@ -1,0 +1,261 @@
+import { useEffect, useMemo, useState } from "react";
+import { Alert, Button, Snackbar, Stack } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import PageHeader from "../../components/PageHeader";
+import DataTable from "../../components/DataTable";
+import StatusChip from "../../components/StatusChip";
+import ConfirmDialog from "../../components/ConfirmDialog";
+import useResourceList from "../../hooks/useResourceList";
+import { appointmentsApi, doctorsApi } from "../../api/resources";
+import { apiMessage } from "../../api/client";
+import { useAuth } from "../../auth/AuthContext";
+import { canWrite, isSelfScoped } from "../../config/permissions";
+import { formatDate, today } from "../../utils/dates";
+import AppointmentFilters from "./AppointmentFilters";
+import AppointmentRowActions from "./AppointmentRowActions";
+import BookAppointmentDialog from "./BookAppointmentDialog";
+import RescheduleDialog from "./RescheduleDialog";
+import CancelDialog from "./CancelDialog";
+
+export default function AppointmentsPage() {
+  const { user } = useAuth();
+  const mayBook = canWrite(user.role, "appointments");
+  const ownOnly = isSelfScoped(user.role);
+
+  const [date, setDate] = useState(today());
+  const [doctorId, setDoctorId] = useState("");
+  const [status, setStatus] = useState("");
+  const [doctors, setDoctors] = useState([]);
+
+  const [booking, setBooking] = useState(false);
+  const [rescheduling, setRescheduling] = useState(null);
+  const [cancelling, setCancelling] = useState(null);
+  const [confirm, setConfirm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  const extraParams = useMemo(
+    () => ({
+      ...(date && { date }),
+      // The server ignores this for a doctor and substitutes their own id, but
+      // sending it would be noise.
+      ...(!ownOnly && doctorId && { doctor: doctorId }),
+      ...(status && { status }),
+    }),
+    [date, doctorId, status, ownOnly]
+  );
+
+  const list = useResourceList(appointmentsApi, { extraParams });
+
+  useEffect(() => {
+    if (ownOnly) return;
+    doctorsApi
+      .list({ limit: 100 })
+      .then((res) => setDoctors(res.items))
+      .catch(() => setDoctors([]));
+  }, [ownOnly]);
+
+  const runAction = async (fn, message) => {
+    setBusy(true);
+    setActionError("");
+    try {
+      await fn();
+      setToast(message);
+      list.reload();
+    } catch (err) {
+      setActionError(apiMessage(err, "Action failed"));
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+    }
+  };
+
+  const columns = [
+    {
+      field: "startTime",
+      headerName: "Time",
+      width: 130,
+      sortable: false,
+      valueGetter: (_v, row) => `${row.startTime} - ${row.endTime}`,
+    },
+    {
+      field: "patient",
+      headerName: "Patient",
+      flex: 1,
+      minWidth: 200,
+      sortable: false,
+      valueGetter: (_v, row) =>
+        row.patient ? `${row.patient.patientId} - ${row.patient.firstName} ${row.patient.lastName}` : "-",
+    },
+    ...(ownOnly
+      ? []
+      : [
+          {
+            field: "doctor",
+            headerName: "Doctor",
+            flex: 1,
+            minWidth: 170,
+            sortable: false,
+            valueGetter: (_v, row) => row.doctor?.user?.name || "-",
+          },
+        ]),
+    {
+      field: "reason",
+      headerName: "Reason",
+      flex: 1,
+      minWidth: 150,
+      sortable: false,
+      valueGetter: (_v, row) => row.reason || "-",
+    },
+    {
+      field: "status",
+      headerName: "Status",
+      width: 130,
+      sortable: false,
+      renderCell: (params) => <StatusChip status={params.row.status} />,
+    },
+    {
+      field: "actions",
+      headerName: "Actions",
+      width: 150,
+      sortable: false,
+      align: "right",
+      headerAlign: "right",
+      renderCell: (params) => (
+        <AppointmentRowActions
+          row={params.row}
+          mayWrite={mayBook}
+          // A doctor's only permitted move is checked_in -> completed.
+          mayComplete={mayBook || ownOnly}
+          onCheckIn={() =>
+            runAction(
+              () => appointmentsApi.setStatus(params.row._id, "checked_in"),
+              "Patient checked in"
+            )
+          }
+          onComplete={() =>
+            setConfirm({
+              title: "Mark completed?",
+              message: "This closes the appointment and cannot be undone.",
+              confirmLabel: "Mark completed",
+              run: () =>
+                runAction(
+                  () => appointmentsApi.setStatus(params.row._id, "completed"),
+                  "Appointment completed"
+                ),
+            })
+          }
+          onNoShow={() =>
+            setConfirm({
+              title: "Mark as no show?",
+              message: "The slot becomes available for booking again.",
+              confirmLabel: "Mark no show",
+              run: () =>
+                runAction(
+                  () => appointmentsApi.setStatus(params.row._id, "no_show"),
+                  "Marked as no show"
+                ),
+            })
+          }
+          onReschedule={() => setRescheduling(params.row)}
+          onCancel={() => setCancelling(params.row)}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title={ownOnly ? "My Appointments" : "Appointments"}
+        subtitle={formatDate(date)}
+        action={
+          mayBook && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setBooking(true)}>
+              Book Appointment
+            </Button>
+          )
+        }
+      />
+
+      <Stack spacing={2}>
+        <AppointmentFilters
+          date={date}
+          onDateChange={setDate}
+          doctorId={doctorId}
+          onDoctorChange={setDoctorId}
+          status={status}
+          onStatusChange={setStatus}
+          doctors={doctors}
+          showDoctor={!ownOnly}
+        />
+
+        {list.error && <Alert severity="error">{list.error}</Alert>}
+        {actionError && (
+          <Alert severity="error" onClose={() => setActionError("")}>
+            {actionError}
+          </Alert>
+        )}
+
+        <DataTable
+          rows={list.rows}
+          columns={columns}
+          loading={list.loading}
+          rowCount={list.rowCount}
+          paginationModel={list.paginationModel}
+          onPaginationModelChange={list.setPaginationModel}
+        />
+      </Stack>
+
+      <BookAppointmentDialog
+        open={booking}
+        onClose={() => setBooking(false)}
+        onSaved={() => {
+          setBooking(false);
+          setToast("Appointment booked");
+          list.reload();
+        }}
+      />
+
+      <RescheduleDialog
+        open={Boolean(rescheduling)}
+        appointment={rescheduling}
+        onClose={() => setRescheduling(null)}
+        onSaved={() => {
+          setRescheduling(null);
+          setToast("Appointment rescheduled");
+          list.reload();
+        }}
+      />
+
+      <CancelDialog
+        open={Boolean(cancelling)}
+        appointment={cancelling}
+        onClose={() => setCancelling(null)}
+        onSaved={() => {
+          setCancelling(null);
+          setToast("Appointment cancelled");
+          list.reload();
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirm)}
+        title={confirm?.title}
+        message={confirm?.message}
+        confirmLabel={confirm?.confirmLabel}
+        busy={busy}
+        onConfirm={() => confirm?.run()}
+        onClose={() => setConfirm(null)}
+      />
+
+      <Snackbar
+        open={Boolean(toast)}
+        autoHideDuration={3000}
+        onClose={() => setToast("")}
+        message={toast}
+      />
+    </>
+  );
+}

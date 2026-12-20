@@ -37,10 +37,12 @@ export default function useResourceList(api, { search = "", extraParams } = {}) 
     load();
   }, [load]);
 
-  // A new search term must return to the first page, or an empty page 3 shows.
+  // A new search term or filter must return to the first page, or an empty
+  // page 3 shows. Pages that pass no extraParams keep a constant key here, so
+  // their behaviour is unchanged.
   useEffect(() => {
     setPaginationModel((m) => (m.page === 0 ? m : { ...m, page: 0 }));
-  }, [search]);
+  }, [search, paramsKey]);
 
   return {
     rows,

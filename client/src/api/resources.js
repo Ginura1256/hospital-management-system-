@@ -12,5 +12,26 @@ function createResourceApi(path) {
 }
 
 export const departmentsApi = createResourceApi("/departments");
-export const doctorsApi = createResourceApi("/doctors");
 export const patientsApi = createResourceApi("/patients");
+
+export const doctorsApi = {
+  ...createResourceApi("/doctors"),
+  // Free slots for one doctor on one date, computed server-side from their
+  // availability minus existing bookings.
+  slots: (id, date) =>
+    client.get(`/doctors/${id}/slots`, { params: { date } }).then((r) => r.data.data),
+};
+
+// Appointments are not plain CRUD: status moves, rescheduling and cancelling
+// are separate endpoints because each has its own rules and permissions.
+export const appointmentsApi = {
+  list: (params) => client.get("/appointments", { params }).then((r) => r.data),
+  get: (id) => client.get(`/appointments/${id}`).then((r) => r.data.data),
+  book: (body) => client.post("/appointments", body).then((r) => r.data.data),
+  reschedule: (id, body) =>
+    client.patch(`/appointments/${id}/reschedule`, body).then((r) => r.data.data),
+  setStatus: (id, status) =>
+    client.patch(`/appointments/${id}/status`, { status }).then((r) => r.data.data),
+  cancel: (id, cancelReason) =>
+    client.patch(`/appointments/${id}/cancel`, { cancelReason }).then((r) => r.data.data),
+};

@@ -2,6 +2,7 @@ import DashboardIcon from "@mui/icons-material/Dashboard";
 import ApartmentIcon from "@mui/icons-material/Apartment";
 import MedicalServicesIcon from "@mui/icons-material/MedicalServices";
 import PeopleIcon from "@mui/icons-material/People";
+import EventNoteIcon from "@mui/icons-material/EventNote";
 import { canRead, canWrite } from "./permissions";
 
 // Menu items are derived from the same matrix the server enforces, so the sidebar
@@ -14,6 +15,12 @@ const ITEMS = [
     to: "/patients",
     icon: PeopleIcon,
     show: (role) => canRead(role, "patients"),
+  },
+  {
+    label: "Appointments",
+    to: "/appointments",
+    icon: EventNoteIcon,
+    show: (role) => canRead(role, "appointments"),
   },
   {
     label: "Doctors",

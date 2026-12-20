@@ -18,7 +18,25 @@ const PERMISSIONS = Object.freeze({
     read: ALL_STAFF,
     write: [ROLES.ADMIN, ROLES.RECEPTIONIST, ROLES.NURSE],
   },
+  appointments: {
+    // A doctor reads only their own; the service narrows the query by their
+    // profile id. lab, pharmacist and accountant are absent entirely, so
+    // authorize() rejects them before any handler runs.
+    read: [ROLES.ADMIN, ROLES.RECEPTIONIST, ROLES.NURSE, ROLES.DOCTOR],
+    write: [ROLES.ADMIN, ROLES.RECEPTIONIST],
+    // Doctors may move a status, but only checked_in -> completed. The role is
+    // allowed here; which transition they may make is enforced in the service.
+    statusWrite: [ROLES.ADMIN, ROLES.RECEPTIONIST, ROLES.DOCTOR],
+    // Reading free slots is needed to book, and harmless to see otherwise.
+    slots: [ROLES.ADMIN, ROLES.RECEPTIONIST, ROLES.NURSE, ROLES.DOCTOR],
+  },
 });
+
+// Roles whose appointment access is limited to their own records.
+const SELF_SCOPED_APPOINTMENT_ROLES = Object.freeze([ROLES.DOCTOR]);
+
+// Transitions a doctor may perform on their own appointments.
+const DOCTOR_ALLOWED_TRANSITIONS = Object.freeze(["completed"]);
 
 // Expands a resource entry into the per-action role lists the CRUD router wants.
 function actionsFor(resource) {
@@ -32,4 +50,10 @@ function actionsFor(resource) {
   };
 }
 
-module.exports = { PERMISSIONS, ALL_STAFF, actionsFor };
+module.exports = {
+  PERMISSIONS,
+  ALL_STAFF,
+  actionsFor,
+  SELF_SCOPED_APPOINTMENT_ROLES,
+  DOCTOR_ALLOWED_TRANSITIONS,
+};
