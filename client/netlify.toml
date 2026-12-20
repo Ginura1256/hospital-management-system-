@@ -1,0 +1,15 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# API proxy must come before the SPA catch-all, or /api calls get served index.html.
+[[redirects]]
+  from = "/api/*"
+  to = "https://REPLACE-WITH-RENDER-APP.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

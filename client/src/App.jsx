@@ -1,0 +1,48 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./auth/AuthContext";
+import ProtectedRoute from "./auth/ProtectedRoute";
+import DashboardLayout from "./layouts/DashboardLayout";
+import Login from "./pages/Login";
+import Dashboard from "./pages/Dashboard";
+import NotFound from "./pages/NotFound";
+import DepartmentsPage from "./pages/departments/DepartmentsPage";
+import DoctorsPage from "./pages/doctors/DoctorsPage";
+import PatientsPage from "./pages/patients/PatientsPage";
+import PatientFormPage from "./pages/patients/PatientFormPage";
+import PatientDetailPage from "./pages/patients/PatientDetailPage";
+
+const WRITES_PATIENTS = ["admin", "receptionist", "nurse"];
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+
+          <Route element={<ProtectedRoute />}>
+            <Route element={<DashboardLayout />}>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/doctors" element={<DoctorsPage />} />
+              <Route path="/patients" element={<PatientsPage />} />
+              <Route path="/patients/:id" element={<PatientDetailPage />} />
+
+              <Route element={<ProtectedRoute roles={WRITES_PATIENTS} />}>
+                <Route path="/patients/new" element={<PatientFormPage />} />
+                <Route path="/patients/:id/edit" element={<PatientFormPage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute roles={["admin"]} />}>
+                <Route path="/departments" element={<DepartmentsPage />} />
+              </Route>
+
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Route>
+
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
