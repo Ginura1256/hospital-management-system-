@@ -1,0 +1,246 @@
+const Patient = require("../models/Patient");
+const Appointment = require("../models/Appointment");
+const Invoice = require("../models/Invoice");
+const LabRequest = require("../models/LabRequest");
+const MedicalRecord = require("../models/MedicalRecord");
+const { ROLES } = require("../constants/roles");
+const { APPOINTMENT_STATUSES } = require("../constants/appointment");
+const { LAB_STATUSES } = require("../constants/lab");
+const { RECORD_STATUSES } = require("../constants/medicalRecord");
+const { INVOICE_STATUSES } = require("../constants/billing");
+const medicineService = require("./medicine.service");
+const { doctorProfileFor } = require("./appointment.service");
+const {
+  todayInClinic,
+  clinicDayRange,
+  clinicMonthRange,
+  lastClinicDates,
+} = require("../utils/datetime");
+const ApiError = require("../utils/ApiError");
+
+// A role gets only the cards it is allowed to see, and the cards it is not
+// allowed to see are never computed. Returning everything and letting the
+// client hide some would put revenue in a doctor's network tab.
+
+// Revenue is cash basis: the sum of payments actually received, not of invoice
+// totals. An unpaid invoice is not income. Payments live inside the invoice, so
+// the aggregation unwinds them and filters on receivedAt.
+async function revenueBetween(start, end) {
+  const [row] = await Invoice.aggregate([
+    // Void invoices cannot hold a payment (voiding requires amountPaid 0), but
+    // excluding them keeps the pipeline honest if that rule ever loosens.
+    { $match: { status: { $ne: INVOICE_STATUSES.VOID }, "payments.0": { $exists: true } } },
+    { $unwind: "$payments" },
+    { $match: { "payments.receivedAt": { $gte: start, $lt: end } } },
+    { $group: { _id: null, total: { $sum: "$payments.amount" }, count: { $sum: 1 } } },
+  ]);
+
+  return { total: row?.total || 0, count: row?.count || 0 };
+}
+
+async function outstandingBalance() {
+  const [row] = await Invoice.aggregate([
+    { $match: { status: { $in: [INVOICE_STATUSES.UNPAID, INVOICE_STATUSES.PARTIAL] } } },
+    { $group: { _id: null, total: { $sum: "$balance" }, count: { $sum: 1 } } },
+  ]);
+
+  return { total: row?.total || 0, count: row?.count || 0 };
+}
+
+// Appointment dates are "YYYY-MM-DD" strings, so "today" is a string equality
+// and needs no instant arithmetic at all.
+function todayAppointmentFilter(date) {
+  return { date, isActive: true };
+}
+
+async function countToday(date, extra = {}) {
+  return Appointment.countDocuments({ ...todayAppointmentFilter(date), ...extra });
+}
+
+const card = (label, value, extra = {}) => ({ label, value, ...extra });
+
+// One builder per role. Each returns only that role's cards.
+const BUILDERS = {
+  async [ROLES.ADMIN](_user, date) {
+    const day = clinicDayRange(date);
+
+    const [patients, appointments, revenue, outstanding, pendingLabs, alerts] = await Promise.all([
+      Patient.countDocuments({ active: true }),
+      countToday(date),
+      revenueBetween(day.start, day.end),
+      outstandingBalance(),
+      LabRequest.countDocuments({
+        status: { $in: [LAB_STATUSES.REQUESTED, LAB_STATUSES.SAMPLE_COLLECTED] },
+      }),
+      medicineService.alertCounts(),
+    ]);
+
+    return [
+      card("Total patients", patients),
+      card("Today's appointments", appointments),
+      card("Revenue today", revenue.total, { money: true }),
+      card("Outstanding balance", outstanding.total, {
+        money: true,
+        hint: `${outstanding.count} open`,
+      }),
+      card("Pending lab requests", pendingLabs),
+      card("Low stock", alerts.lowStock, { hint: "medicines" }),
+      card("Expiring soon", alerts.expiringSoon, { hint: "within 30 days" }),
+      card("Expired", alerts.expired, { hint: "remove from shelf" }),
+    ];
+  },
+
+  async [ROLES.DOCTOR](user, date) {
+    // Scoped to the caller's own profile, resolved the same way the appointment
+    // and lab services resolve it. A doctor user without a profile has nothing
+    // to count rather than counting everybody's.
+    const profile = await doctorProfileFor(user);
+    if (!profile) {
+      return [card("My appointments today", 0), card("Lab results to review", 0)];
+    }
+
+    const [appointments, results] = await Promise.all([
+      countToday(date, { doctor: profile._id }),
+      LabRequest.countDocuments({ doctor: profile._id, status: LAB_STATUSES.RESULTED }),
+    ]);
+
+    return [
+      card("My appointments today", appointments),
+      card("Lab results to review", results),
+    ];
+  },
+
+  async [ROLES.RECEPTIONIST](_user, date) {
+    const [appointments, waiting, unpaid] = await Promise.all([
+      countToday(date),
+      countToday(date, { status: APPOINTMENT_STATUSES.CHECKED_IN }),
+      Invoice.countDocuments({
+        status: { $in: [INVOICE_STATUSES.UNPAID, INVOICE_STATUSES.PARTIAL] },
+      }),
+    ]);
+
+    return [
+      card("Today's appointments", appointments),
+      card("Waiting (checked in)", waiting),
+      card("Unpaid invoices", unpaid),
+    ];
+  },
+
+  async [ROLES.ACCOUNTANT](_user, date) {
+    const day = clinicDayRange(date);
+    const month = clinicMonthRange(date);
+
+    const [today, thisMonth, outstanding, openCount] = await Promise.all([
+      revenueBetween(day.start, day.end),
+      revenueBetween(month.start, month.end),
+      outstandingBalance(),
+      Invoice.countDocuments({
+        status: { $in: [INVOICE_STATUSES.UNPAID, INVOICE_STATUSES.PARTIAL] },
+      }),
+    ]);
+
+    return [
+      card("Revenue today", today.total, { money: true, hint: `${today.count} payments` }),
+      card("Revenue this month", thisMonth.total, { money: true }),
+      card("Outstanding balance", outstanding.total, { money: true }),
+      card("Unpaid or partial", openCount, { hint: "invoices" }),
+    ];
+  },
+
+  async [ROLES.LAB]() {
+    const [pending, urgent] = await Promise.all([
+      LabRequest.countDocuments({
+        status: { $in: [LAB_STATUSES.REQUESTED, LAB_STATUSES.SAMPLE_COLLECTED] },
+      }),
+      LabRequest.countDocuments({
+        status: { $in: [LAB_STATUSES.REQUESTED, LAB_STATUSES.SAMPLE_COLLECTED] },
+        priority: "urgent",
+      }),
+    ]);
+
+    return [card("Pending requests", pending), card("Urgent", urgent, { hint: "of those pending" })];
+  },
+
+  async [ROLES.PHARMACIST]() {
+    const [waiting, alerts] = await Promise.all([
+      // Final records still holding at least one undispensed prescription.
+      MedicalRecord.countDocuments({
+        status: RECORD_STATUSES.FINAL,
+        prescriptions: { $elemMatch: { dispensed: false } },
+      }),
+      medicineService.alertCounts(),
+    ]);
+
+    return [
+      card("Prescriptions waiting", waiting),
+      card("Low stock", alerts.lowStock, { hint: "medicines" }),
+      card("Expiring soon", alerts.expiringSoon, { hint: "within 30 days" }),
+      card("Expired", alerts.expired, { hint: "remove from shelf" }),
+    ];
+  },
+
+  async [ROLES.NURSE](_user, date) {
+    const [appointments, checkedIn] = await Promise.all([
+      countToday(date),
+      countToday(date, { status: APPOINTMENT_STATUSES.CHECKED_IN }),
+    ]);
+
+    return [card("Today's appointments", appointments), card("Checked-in patients", checkedIn)];
+  },
+};
+
+async function summary(user) {
+  const date = todayInClinic();
+  const build = BUILDERS[user.role];
+
+  // A role with no builder gets an empty board, never another role's cards.
+  if (!build) return { date, cards: [] };
+
+  return { date, cards: await build(user, date) };
+}
+
+// Payments per clinic day for the last 7 days, oldest first. Days with no
+// takings are returned as zero rather than omitted, so the chart keeps its
+// shape and a quiet Sunday is visible instead of invisible.
+async function revenueLastDays(days = 7) {
+  const dates = lastClinicDates(days, todayInClinic());
+  const { start } = clinicDayRange(dates[0]);
+  const { end } = clinicDayRange(dates[dates.length - 1]);
+
+  const rows = await Invoice.aggregate([
+    { $match: { status: { $ne: INVOICE_STATUSES.VOID }, "payments.0": { $exists: true } } },
+    { $unwind: "$payments" },
+    { $match: { "payments.receivedAt": { $gte: start, $lt: end } } },
+    {
+      $group: {
+        // Bucket by the clinic's own calendar day, not the server's. Without
+        // the timezone argument every payment before 05:30 local would be
+        // counted against the previous date.
+        _id: {
+          $dateToString: {
+            format: "%Y-%m-%d",
+            date: "$payments.receivedAt",
+            timezone: "Asia/Colombo",
+          },
+        },
+        total: { $sum: "$payments.amount" },
+      },
+    },
+  ]);
+
+  const byDate = new Map(rows.map((row) => [row._id, row.total]));
+
+  return {
+    from: dates[0],
+    to: dates[dates.length - 1],
+    series: dates.map((date) => ({ date, total: byDate.get(date) || 0 })),
+  };
+}
+
+function assertRevenueAccess(user) {
+  if (user.role !== ROLES.ADMIN && user.role !== ROLES.ACCOUNTANT) {
+    throw ApiError.forbidden("Not authorized");
+  }
+}
+
+module.exports = { summary, revenueLastDays, assertRevenueAccess };

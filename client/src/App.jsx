@@ -3,7 +3,7 @@ import { AuthProvider } from "./auth/AuthContext";
 import ProtectedRoute from "./auth/ProtectedRoute";
 import DashboardLayout from "./layouts/DashboardLayout";
 import Login from "./pages/Login";
-import Dashboard from "./pages/Dashboard";
+import DashboardPage from "./pages/dashboard/DashboardPage";
 import NotFound from "./pages/NotFound";
 import DepartmentsPage from "./pages/departments/DepartmentsPage";
 import DoctorsPage from "./pages/doctors/DoctorsPage";
@@ -17,6 +17,8 @@ import LabCataloguePage from "./pages/lab/LabCataloguePage";
 import LabWorklistPage from "./pages/lab/LabWorklistPage";
 import MedicinesPage from "./pages/pharmacy/MedicinesPage";
 import PrescriptionQueuePage from "./pages/pharmacy/PrescriptionQueuePage";
+import BillingPage from "./pages/billing/BillingPage";
+import InvoiceDetailPage from "./pages/billing/InvoiceDetailPage";
 
 const WRITES_PATIENTS = ["admin", "receptionist", "nurse"];
 const READS_APPOINTMENTS = ["admin", "receptionist", "nurse", "doctor"];
@@ -28,6 +30,9 @@ const LAB_CATALOGUE = ["admin", "lab"];
 const LAB_WORKLIST = ["admin", "lab"];
 const READS_MEDICINES = ["admin", "pharmacist", "doctor"];
 const PHARMACY = ["admin", "pharmacist"];
+// Clinical roles are absent from billing entirely, in the route as well as the
+// sidebar: a doctor typing the URL gets the same answer the API would give.
+const READS_BILLING = ["admin", "accountant", "receptionist"];
 
 export default function App() {
   return (
@@ -38,7 +43,7 @@ export default function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<DashboardLayout />}>
-              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/doctors" element={<DoctorsPage />} />
               <Route path="/patients" element={<PatientsPage />} />
               <Route path="/patients/:id" element={<PatientDetailPage />} />
@@ -74,6 +79,11 @@ export default function App() {
 
               <Route element={<ProtectedRoute roles={PHARMACY} />}>
                 <Route path="/pharmacy/queue" element={<PrescriptionQueuePage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute roles={READS_BILLING} />}>
+                <Route path="/billing" element={<BillingPage />} />
+                <Route path="/billing/:id" element={<InvoiceDetailPage />} />
               </Route>
 
               <Route element={<ProtectedRoute roles={["admin"]} />}>

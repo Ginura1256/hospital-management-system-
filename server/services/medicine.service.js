@@ -85,18 +85,40 @@ async function restock(id, body) {
   return withFlags(medicine);
 }
 
-async function alerts() {
-  const today = todayInClinic();
+// The three alert conditions, defined once. alerts() needs the documents, the
+// dashboard needs only the counts, and sharing the filters is what stops the
+// two from drifting into disagreeing about what "low stock" means.
+function alertFilters(today = todayInClinic()) {
   const horizon = addDays(today, EXPIRY_WARNING_DAYS);
 
+  return {
+    lowStock: { active: true, $expr: { $lte: ["$quantity", "$reorderLevel"] } },
+    expiringSoon: { active: true, expiryDate: { $gte: today, $lte: horizon } },
+    expired: { active: true, expiryDate: { $lt: today } },
+  };
+}
+
+// Counts without loading the documents: the dashboard shows three numbers and
+// has no use for the rows behind them.
+async function alertCounts() {
+  const filters = alertFilters();
+
   const [lowStock, expiringSoon, expired] = await Promise.all([
-    Medicine.find({ active: true, $expr: { $lte: ["$quantity", "$reorderLevel"] } }).sort({
-      quantity: 1,
-    }),
-    Medicine.find({ active: true, expiryDate: { $gte: today, $lte: horizon } }).sort({
-      expiryDate: 1,
-    }),
-    Medicine.find({ active: true, expiryDate: { $lt: today } }).sort({ expiryDate: 1 }),
+    Medicine.countDocuments(filters.lowStock),
+    Medicine.countDocuments(filters.expiringSoon),
+    Medicine.countDocuments(filters.expired),
+  ]);
+
+  return { lowStock, expiringSoon, expired };
+}
+
+async function alerts() {
+  const filters = alertFilters();
+
+  const [lowStock, expiringSoon, expired] = await Promise.all([
+    Medicine.find(filters.lowStock).sort({ quantity: 1 }),
+    Medicine.find(filters.expiringSoon).sort({ expiryDate: 1 }),
+    Medicine.find(filters.expired).sort({ expiryDate: 1 }),
   ]);
 
   return {
@@ -112,4 +134,13 @@ async function alerts() {
   };
 }
 
-module.exports = { ...base, list, getById, restock, alerts, withFlags, ALLOWED };
+module.exports = {
+  ...base,
+  list,
+  getById,
+  restock,
+  alerts,
+  alertCounts,
+  withFlags,
+  ALLOWED,
+};

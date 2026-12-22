@@ -13,5 +13,7 @@ router.use("/lab-tests", require("./labTest.routes"));
 router.use("/lab-requests", require("./labRequest.routes"));
 router.use("/medicines", require("./medicine.routes"));
 router.use("/pharmacy", require("./pharmacy.routes"));
+router.use("/invoices", require("./invoice.routes"));
+router.use("/dashboard", require("./dashboard.routes"));
 
 module.exports = router;

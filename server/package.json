@@ -17,7 +17,8 @@
     "express-validator": "^7.2.1",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^9.13.6"
+    "mongoose": "^9.13.6",
+    "pdfkit": "^0.21.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"

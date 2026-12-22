@@ -59,6 +59,82 @@ function weekdayOf(value) {
   return WEEKDAYS[(index + 6) % 7];
 }
 
+// Everything above works in strings and never needs a real instant. Payments do:
+// receivedAt is a Date, so "revenue today" has to compare instants, and a day
+// boundary in Colombo is not a day boundary in UTC. Render runs in UTC, so
+// using the server's own midnight would start the business day at 05:30 local
+// and credit five and a half hours of takings to the wrong date.
+
+const instantParts = new Intl.DateTimeFormat("en-CA", {
+  timeZone: CLINIC_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+// How far ahead of UTC the clinic is at a given instant, in milliseconds.
+// Colombo is a fixed +05:30 with no daylight saving, so this could be a
+// constant; it is derived so that changing CLINIC_TIMEZONE stays sufficient.
+function clinicOffsetMs(instant) {
+  const parts = Object.fromEntries(
+    instantParts.formatToParts(instant).map(({ type, value }) => [type, value])
+  );
+  const asUtc = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour === "24" ? "0" : parts.hour),
+    Number(parts.minute),
+    Number(parts.second)
+  );
+  // Sub-second precision is irrelevant to a day boundary.
+  return asUtc - Math.floor(instant.getTime() / 1000) * 1000;
+}
+
+// The instant at which the given clinic date begins.
+function clinicMidnight(date) {
+  const naive = Date.parse(`${date}T00:00:00Z`);
+  // The offset is measured at roughly the right instant and then applied; a
+  // half-hour zone never shifts enough for that approximation to pick the
+  // wrong side of a boundary.
+  return new Date(naive - clinicOffsetMs(new Date(naive)));
+}
+
+// Half-open [start, end): the natural shape for a Mongo range query, and it
+// cannot double-count an event landing exactly on midnight.
+function clinicDayRange(date) {
+  const start = clinicMidnight(date);
+  const next = new Date(Date.parse(`${date}T00:00:00Z`) + 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+  return { start, end: clinicMidnight(next) };
+}
+
+// First day of the month containing `date`, up to the first day of the next.
+function clinicMonthRange(date) {
+  const [year, month] = date.split("-").map(Number);
+  const first = `${year}-${String(month).padStart(2, "0")}-01`;
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+  const firstOfNext = `${nextYear}-${String(nextMonth).padStart(2, "0")}-01`;
+  return { start: clinicMidnight(first), end: clinicMidnight(firstOfNext) };
+}
+
+// n clinic dates ending at `date` inclusive, oldest first. Used by the 7-day
+// revenue series, which must show empty days rather than omitting them.
+function lastClinicDates(n, date) {
+  const base = Date.parse(`${date}T00:00:00Z`);
+  const dates = [];
+  for (let i = n - 1; i >= 0; i -= 1) {
+    dates.push(new Date(base - i * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
+  }
+  return dates;
+}
+
 module.exports = {
   todayInClinic,
   nowMinutesInClinic,
@@ -67,4 +143,8 @@ module.exports = {
   isValidCalendarDate,
   isPastDate,
   weekdayOf,
+  clinicMidnight,
+  clinicDayRange,
+  clinicMonthRange,
+  lastClinicDates,
 };

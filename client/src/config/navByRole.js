@@ -7,6 +7,7 @@ import ScienceIcon from "@mui/icons-material/Science";
 import BiotechIcon from "@mui/icons-material/Biotech";
 import LocalPharmacyIcon from "@mui/icons-material/LocalPharmacy";
 import InventoryIcon from "@mui/icons-material/Inventory2";
+import ReceiptIcon from "@mui/icons-material/ReceiptLong";
 import { can, canRead, canWrite } from "./permissions";
 
 // Menu items are derived from the same matrix the server enforces, so the sidebar
@@ -57,6 +58,12 @@ const ITEMS = [
     to: "/pharmacy/medicines",
     icon: InventoryIcon,
     show: (role) => can(role, "medicines", "read"),
+  },
+  {
+    label: "Billing",
+    to: "/billing",
+    icon: ReceiptIcon,
+    show: (role) => canRead(role, "invoices"),
   },
   {
     label: "Departments",

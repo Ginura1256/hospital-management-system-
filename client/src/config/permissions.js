@@ -43,6 +43,20 @@ export const PERMISSIONS = {
     read: ["admin", "pharmacist"],
     dispense: ["admin", "pharmacist"],
   },
+  invoices: {
+    read: ["admin", "accountant", "receptionist"],
+    create: ["accountant", "receptionist"],
+    payment: ["accountant", "receptionist"],
+    // Writing money off and cancelling a bill belong to accounts. Admin reads
+    // billing and changes none of it.
+    discount: ["accountant"],
+    void: ["accountant"],
+    sync: ["accountant", "receptionist"],
+  },
+  dashboard: {
+    read: ALL_STAFF,
+    revenue: ["admin", "accountant"],
+  },
 };
 
 export function canEditVitals(role) {

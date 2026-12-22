@@ -62,6 +62,27 @@ const PERMISSIONS = Object.freeze({
     read: [ROLES.ADMIN, ROLES.PHARMACIST],
     dispense: [ROLES.ADMIN, ROLES.PHARMACIST],
   },
+  invoices: {
+    // Clinical roles are absent entirely: a doctor has no business reading what
+    // a visit was billed, and billing staff have none reading the diagnosis.
+    read: [ROLES.ADMIN, ROLES.ACCOUNTANT, ROLES.RECEPTIONIST],
+    // A receptionist raises the bill at the front desk and takes payment for it.
+    create: [ROLES.ACCOUNTANT, ROLES.RECEPTIONIST],
+    payment: [ROLES.ACCOUNTANT, ROLES.RECEPTIONIST],
+    // Writing off money and cancelling a bill are the accounts department's,
+    // not the front desk's. Admin is read-only across billing by design.
+    discount: [ROLES.ACCOUNTANT],
+    void: [ROLES.ACCOUNTANT],
+    // Re-reading charges changes the amount owed, so it sits with create.
+    sync: [ROLES.ACCOUNTANT, ROLES.RECEPTIONIST],
+  },
+  dashboard: {
+    // Everyone has a dashboard; the service decides which cards exist for each
+    // role, so a role never receives a figure it is not allowed to see.
+    read: ALL_STAFF,
+    // The revenue series is money, and only two roles see money.
+    revenue: [ROLES.ADMIN, ROLES.ACCOUNTANT],
+  },
 });
 
 // Roles whose appointment access is limited to their own records.

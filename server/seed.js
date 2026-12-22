@@ -12,6 +12,7 @@ const LabTest = require("./models/LabTest");
 const LabRequest = require("./models/LabRequest");
 const Medicine = require("./models/Medicine");
 const Dispensing = require("./models/Dispensing");
+const Invoice = require("./models/Invoice");
 const { LAB_STATUSES } = require("./constants/lab");
 const { ROLE_LIST, ROLES } = require("./constants/roles");
 const { RECORD_STATUSES } = require("./constants/medicalRecord");
@@ -79,7 +80,7 @@ const REASONS = [
 // Appointments are placed on real generated slots, so the seeded data obeys the
 // same rules the API enforces. Slots that have already started today are
 // skipped, which means a late-evening seed simply produces fewer of them.
-async function seedAppointments({ patients, doctors, createdBy, today, tomorrow }) {
+async function seedAppointments({ patients, doctors, createdBy, yesterday, today, tomorrow }) {
   const { generateSlots } = require("./services/slot.service");
   const { nowMinutesInClinic, toMinutes } = require("./utils/datetime");
 
@@ -111,14 +112,34 @@ async function seedAppointments({ patients, doctors, createdBy, today, tomorrow 
   };
 
   for (const doctor of doctors) {
+    // Yesterday is entirely in the past, so its slots exist whatever the clock
+    // says. Today's history depends on how far into the day the seed runs, and
+    // at 09:00 there is almost none; these keep the finished-visit count — and
+    // therefore the billable visits — the same at any hour.
+    const pastSlots = generateSlots(doctor, yesterday);
+    for (let i = 0; i < 2 && i < pastSlots.length; i += 1) {
+      await place(
+        doctor,
+        yesterday,
+        pastSlots[i].startTime,
+        pastSlots[i].endTime,
+        APPOINTMENT_STATUSES.COMPLETED
+      );
+    }
+
     const todaySlots = generateSlots(doctor, today);
     const past = todaySlots.filter((s) => toMinutes(s.startTime) <= cutoff);
     const upcoming = todaySlots.filter((s) => toMinutes(s.startTime) > cutoff);
 
     // Earlier today: finished and in-progress visits. The API refuses to book
     // into the past, but seeding a day that has already partly happened is
-    // what makes the day view look real at any hour.
-    const history = [APPOINTMENT_STATUSES.COMPLETED, APPOINTMENT_STATUSES.CHECKED_IN];
+    // what makes the day view look real at any hour. Two completed visits per
+    // doctor, so there are enough finalised records to bill.
+    const history = [
+      APPOINTMENT_STATUSES.COMPLETED,
+      APPOINTMENT_STATUSES.COMPLETED,
+      APPOINTMENT_STATUSES.CHECKED_IN,
+    ];
     for (let i = 0; i < history.length && i < past.length; i += 1) {
       await place(doctor, today, past[i].startTime, past[i].endTime, history[i]);
     }
@@ -149,7 +170,9 @@ async function seedAppointments({ patients, doctors, createdBy, today, tomorrow 
 }
 
 // Fake clinical detail only. Never seed real patient information.
-const RECORD_TEMPLATES = [
+// Split by status so a final appointment always gets a final template: pairing
+// both lists by index would hand a completed visit the draft's empty diagnosis.
+const FINAL_TEMPLATES = [
   {
     status: RECORD_STATUSES.FINAL,
     chiefComplaint: "Intermittent chest tightness on exertion for two weeks",
@@ -176,6 +199,21 @@ const RECORD_TEMPLATES = [
     ],
   },
   {
+    status: RECORD_STATUSES.FINAL,
+    chiefComplaint: "Fever and sore throat for three days",
+    vitals: { bloodPressure: "110/70", pulse: 96, temperature: 38.1, weight: 22, height: 118, spo2: 98 },
+    diagnosis: "Acute tonsillitis",
+    clinicalNotes: "Tonsils inflamed with exudate. Cervical nodes tender. Chest clear.",
+    treatmentPlan: "Antibiotics for five days, antipyretics as needed. Review if fever persists.",
+    prescriptions: [
+      { medicineName: "Amoxicillin", dose: "250 mg", frequency: "Three times daily", durationDays: 5, instructions: "After meals" },
+      { medicineName: "Paracetamol", dose: "250 mg", frequency: "As needed", durationDays: 3, instructions: "Maximum four doses a day" },
+    ],
+  },
+];
+
+const DRAFT_TEMPLATES = [
+  {
     status: RECORD_STATUSES.DRAFT,
     chiefComplaint: "Persistent dry cough for ten days",
     vitals: { bloodPressure: "118/76", pulse: 88, temperature: 37.4, spo2: 97 },
@@ -189,15 +227,41 @@ const RECORD_TEMPLATES = [
 // Records attach to appointments that are already finished or in progress:
 // a completed visit carries a final record, a checked-in one an open draft.
 async function seedRecords({ appointments, authorByDoctorId }) {
-  const finals = appointments.filter((a) => a.status === "completed");
-  const drafts = appointments.filter((a) => a.status === "checked_in");
+  // Round-robin across doctors. Appointments are created doctor by doctor, so
+  // taking the first three completed ones would give every record to the first
+  // doctor and hand the paediatric template to the cardiologist.
+  const interleaveByDoctor = (list) => {
+    const byDoctor = new Map();
+    for (const appointment of list) {
+      const key = String(appointment.doctor);
+      if (!byDoctor.has(key)) byDoctor.set(key, []);
+      byDoctor.get(key).push(appointment);
+    }
 
-  const targets = [finals[0], finals[1], drafts[0]].filter(Boolean);
+    const queues = [...byDoctor.values()];
+    const out = [];
+    for (let round = 0; out.length < list.length; round += 1) {
+      for (const queue of queues) {
+        if (queue[round]) out.push(queue[round]);
+      }
+    }
+    return out;
+  };
+
+  const completed = interleaveByDoctor(appointments.filter((a) => a.status === "completed"));
+  const checkedIn = appointments.filter((a) => a.status === "checked_in");
+
+  // Paired by status rather than by position, so a short list of past slots
+  // early in the morning produces fewer records instead of mismatched ones.
+  const targets = [
+    ...completed.slice(0, FINAL_TEMPLATES.length).map((a, i) => [a, FINAL_TEMPLATES[i]]),
+    ...checkedIn.slice(0, DRAFT_TEMPLATES.length).map((a, i) => [a, DRAFT_TEMPLATES[i]]),
+  ];
+
   const created = [];
 
-  for (let i = 0; i < targets.length && i < RECORD_TEMPLATES.length; i += 1) {
-    const appointment = targets[i];
-    const { addendum, status, ...fields } = RECORD_TEMPLATES[i];
+  for (const [appointment, template] of targets) {
+    const { addendum, status, ...fields } = template;
     // The author is the doctor who saw the patient, not whoever ran the seed.
     const author = authorByDoctorId[String(appointment.doctor)];
 
@@ -296,6 +360,97 @@ async function seedLab({ tests, records, labUser }) {
     );
   }
 
+  // One resulted test on a finalised visit as well, so the first invoice has a
+  // laboratory line and the bill shows more than a consultation fee.
+  const billable = records.find((r) => r.status === RECORD_STATUSES.FINAL);
+  if (billable) {
+    created.push(
+      await LabRequest.create({
+        patient: billable.patient,
+        doctor: billable.doctor,
+        medicalRecord: billable._id,
+        test: tests[2]._id,
+        priceAtRequest: tests[2].price,
+        priority: "routine",
+        clinicalNote: "Baseline lipids before starting therapy",
+        status: LAB_STATUSES.RESULTED,
+        collectedBy: labUser._id,
+        collectedAt: new Date(),
+        resultValue: "214",
+        resultUnit: "mg/dL",
+        resultNotes: "Total cholesterol above target. Dietary advice given.",
+        flag: "abnormal",
+        resultedBy: labUser._id,
+        resultedAt: new Date(),
+      })
+    );
+  }
+
+  return created;
+}
+
+// Dispenses one prescription line through the real pharmacy service, so the
+// stock movement, the Dispensing row and the resulting pharmacy charge are
+// produced by the code under test rather than written by hand.
+async function seedDispensing({ records, medicines, pharmacistUser }) {
+  const { dispense } = require("./services/pharmacy.service");
+
+  const record = records.find(
+    (r) => r.status === RECORD_STATUSES.FINAL && r.prescriptions?.length
+  );
+  if (!record) return [];
+
+  const line = record.prescriptions[0];
+  const medicine = medicines.find((m) => m.name === line.medicineName);
+  if (!medicine) return [];
+
+  await dispense(
+    {
+      medicalRecord: String(record._id),
+      prescriptionLineId: String(line._id),
+      medicine: String(medicine._id),
+      quantity: line.durationDays || 10,
+    },
+    pharmacistUser
+  );
+
+  return Dispensing.find({ medicalRecord: record._id });
+}
+
+// Three invoices in three states, raised through the invoice service itself:
+// the charge builder, the counters and the atomic payment all run exactly as
+// they do in the application. One paid, one part-paid, one untouched.
+async function seedInvoices({ records, accountantUser }) {
+  const invoiceService = require("./services/invoice.service");
+
+  const finals = records.filter((r) => r.status === RECORD_STATUSES.FINAL);
+  const created = [];
+
+  for (let i = 0; i < finals.length && i < 3; i += 1) {
+    const invoice = await invoiceService.create(
+      { medicalRecord: String(finals[i]._id) },
+      accountantUser
+    );
+
+    if (i === 0) {
+      // Settled in full.
+      await invoiceService.addPayment(
+        invoice._id,
+        { amount: invoice.balance, method: "card", reference: "CARD-4417" },
+        accountantUser
+      );
+    } else if (i === 1) {
+      // Part-paid: enough to move it to "partial" and leave a real balance.
+      await invoiceService.addPayment(
+        invoice._id,
+        { amount: Math.max(1, Math.round(invoice.balance * 0.4)), method: "cash", reference: "" },
+        accountantUser
+      );
+    }
+
+    created.push(await invoiceService.getById(invoice._id));
+  }
+
   return created;
 }
 
@@ -322,6 +477,7 @@ async function seed() {
     LabRequest.deleteMany({}),
     Medicine.deleteMany({}),
     Dispensing.deleteMany({}),
+    Invoice.deleteMany({}),
   ]);
 
   // Builds the unique partial index before anything is inserted, so the
@@ -330,6 +486,8 @@ async function seed() {
   await MedicalRecord.syncIndexes();
   await Dispensing.syncIndexes();
   await LabTest.syncIndexes();
+  // One invoice per visit, and unique invoice numbers.
+  await Invoice.syncIndexes();
 
   const users = await User.insertMany([
     ...ROLE_LIST.map((role) => ({
@@ -346,7 +504,10 @@ async function seed() {
 
   const today = todayInClinic();
   const tomorrow = addDays(today, 1);
-  const coverDays = [weekdayOf(today), weekdayOf(tomorrow)];
+  const yesterday = addDays(today, -1);
+  // Availability is unioned with these weekdays so the demo always has slots on
+  // the days it seeds, whatever day of the week it is run.
+  const coverDays = [weekdayOf(yesterday), weekdayOf(today), weekdayOf(tomorrow)];
 
   const doctorUser = users.find((u) => u.username === ROLES.DOCTOR);
   const secondDoctorUser = users.find((u) => u.username === SECOND_DOCTOR.username);
@@ -403,6 +564,7 @@ async function seed() {
     patients,
     doctors: [cardiologist, paediatrician],
     createdBy: users.find((u) => u.role === ROLES.RECEPTIONIST),
+    yesterday,
     today,
     tomorrow,
   });
@@ -447,6 +609,18 @@ async function seed() {
     labUser: users.find((u) => u.role === ROLES.LAB),
   });
 
+  const dispensings = await seedDispensing({
+    records,
+    medicines,
+    pharmacistUser: users.find((u) => u.role === ROLES.PHARMACIST),
+  });
+
+  // Last: an invoice reads the charges that the three steps above produced.
+  const invoices = await seedInvoices({
+    records,
+    accountantUser: users.find((u) => u.role === ROLES.ACCOUNTANT),
+  });
+
   console.log("\nSeeded users (fake data only):\n");
   console.log("  username      | password      | role");
   console.log("  --------------|---------------|-------------");
@@ -459,13 +633,21 @@ async function seed() {
   console.log(`\n  ${departments.length} departments`);
   console.log(`  2 doctor profiles (${doctorUser.name} - Cardiology, ${secondDoctorUser.name} - Paediatrics)`);
   console.log(`  ${PATIENTS.length} patients (PT-0001 to PT-${String(PATIENTS.length).padStart(4, "0")})`);
-  console.log(`  ${appointments.length} appointments (${today} and ${tomorrow})`);
+  console.log(`  ${appointments.length} appointments (${yesterday} to ${tomorrow})`);
   const finalCount = records.filter((r) => r.status === RECORD_STATUSES.FINAL).length;
   console.log(`  ${records.length} medical records (${finalCount} final, ${records.length - finalCount} draft)`);
   console.log(`  ${labTests.length} lab tests, ${labRequests.length} lab requests`);
   console.log(
-    `  ${medicines.length} medicines (1 low stock, 1 expiring soon, 1 expired)\n`
+    `  ${medicines.length} medicines (1 low stock, 1 expiring soon, 1 expired)`
   );
+  console.log(`  ${dispensings.length} dispensing(s)`);
+
+  if (invoices.length) {
+    const states = invoices.map((i) => `${i.invoiceNo} ${i.status}`).join(", ");
+    console.log(`  ${invoices.length} invoices (${states})\n`);
+  } else {
+    console.log("  0 invoices (no finalised visits to bill)\n");
+  }
 
   await mongoose.disconnect();
 }

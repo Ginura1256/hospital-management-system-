@@ -70,6 +70,32 @@ export const medicinesApi = {
   restock: (id, body) => client.patch(`/medicines/${id}/restock`, body).then((r) => r.data.data),
 };
 
+// Billing is not plain CRUD either: an invoice is built from a visit, and
+// every change to it is a named action with its own permission.
+export const invoicesApi = {
+  list: (params) => client.get("/invoices", { params }).then((r) => r.data),
+  get: (id) => client.get(`/invoices/${id}`).then((r) => r.data.data),
+  // Finalised visits that have no invoice yet.
+  billable: () => client.get("/invoices/billable").then((r) => r.data.data),
+  create: (medicalRecord) =>
+    client.post("/invoices", { medicalRecord }).then((r) => r.data.data),
+  sync: (id) => client.post(`/invoices/${id}/sync`).then((r) => r.data),
+  addPayment: (id, body) => client.post(`/invoices/${id}/payments`, body).then((r) => r.data),
+  discount: (id, body) => client.patch(`/invoices/${id}/discount`, body).then((r) => r.data.data),
+  void: (id, voidReason) =>
+    client.patch(`/invoices/${id}/void`, { voidReason }).then((r) => r.data.data),
+  // PDFs are plain links rather than fetches: the browser's own viewer handles
+  // them, and the session cookie goes with the request either way.
+  pdfUrl: (id) => `${client.defaults.baseURL}/invoices/${id}/pdf`,
+  receiptUrl: (id, paymentId) =>
+    `${client.defaults.baseURL}/invoices/${id}/payments/${paymentId}/pdf`,
+};
+
+export const dashboardApi = {
+  summary: () => client.get("/dashboard").then((r) => r.data.data),
+  revenue7Days: () => client.get("/dashboard/revenue-7-days").then((r) => r.data.data),
+};
+
 export const pharmacyApi = {
   queue: (params) => client.get("/pharmacy/prescriptions", { params }).then((r) => r.data),
   queueItem: (id) => client.get(`/pharmacy/prescriptions/${id}`).then((r) => r.data.data),
