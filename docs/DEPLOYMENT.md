@@ -48,6 +48,7 @@ If the password contains `@ : / ? # [ ] %`, percent-encode it or the URI will no
 | `JWT_EXPIRES_IN` | `1h` | |
 | `CLIENT_ORIGIN` | `https://YOUR-SITE.netlify.app` | Comma-separate for multiple origins. No trailing slash. |
 | `SEED_PASSWORD` | *(omit)* | Only needed if you deliberately seed demo data. |
+| `DNS_SERVERS` | *(omit)* | Leave unset on Render. Only for a machine where connecting fails with `querySrv ECONNREFUSED` (see section 8). |
 
 **`JWT_SECRET`** — generate a fresh one and paste it straight into Render. Never store it
 in this repository:
@@ -143,3 +144,22 @@ Netlify domain. If it is absent, the problem is 1 or 2.
 
 Render free services sleep after about 15 minutes idle; the next request takes roughly
 50 seconds while the container restarts. Open the site a minute before any demo.
+
+---
+
+## 8. Connecting to Atlas from a development machine
+
+Read the error first; each points somewhere different.
+
+| Error | Cause | Fix |
+| --- | --- | --- |
+| `querySrv ECONNREFUSED _mongodb._tcp...` | Node cannot look up the cluster. On some Windows machines Node is handed `127.0.0.1` as its DNS server (left behind by a VPN, proxy or filter) while the browser and `nslookup` work fine. | Add `DNS_SERVERS=8.8.8.8,1.1.1.1` to `server/.env`. Check what Node sees with `node -e "console.log(require('dns').getServers())"`. |
+| `bad auth : Authentication failed` | The cluster was reached, but the user/password pair is wrong. | Use the **database user** from Security → Database Access, not the Atlas website login. Reset its password (letters and digits only), wait for "Deploying" to finish. |
+| `Server selection timed out` / `Could not connect to any servers` | Your IP is not allowed. | Security → Network Access → Add Current IP Address. |
+
+The database name is the path segment after the host: `...mongodb.net/hms?...`. Without
+it the driver uses a database called `test`. MongoDB creates `hms` on the first write;
+`npm run seed` is that first write.
+
+`npm run seed` empties every collection in the database it points at (except the audit
+log). With `server/.env` pointing at Atlas, that is the shared database.
