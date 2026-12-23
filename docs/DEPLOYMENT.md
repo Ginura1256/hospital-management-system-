@@ -1,6 +1,6 @@
-# Deployment Environment Variables
+# Deployment guide
 
-Reference for the Phase 8 deploy: **Netlify** (client) → **Render** (server) → **MongoDB Atlas**.
+**Netlify** (client) → **Render** (server) → **MongoDB Atlas** (database). For a tickable version of these steps, use [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
 > This file contains no secrets. Fill the real values straight into each provider's
 > dashboard. Never commit a populated `.env`.
@@ -42,6 +42,7 @@ If the password contains `@ : / ? # [ ] %`, percent-encode it or the URI will no
 | Key | Value | Notes |
 | --- | --- | --- |
 | `NODE_ENV` | `production` | **Required.** Without it the auth cookie is sent without `Secure` and the error handler leaks stack traces. |
+| `NODE_VERSION` | `20` (or later) | Tells Render which Node.js to use. The project does not pin a version itself, and needs 20 or newer. |
 | `PORT` | *(leave unset)* | Render injects this. `index.js` already reads it. |
 | `MONGO_URI` | *(Atlas string from step 1)* | |
 | `JWT_SECRET` | *(see below)* | |
@@ -79,6 +80,8 @@ Anyone holding this value can forge a login token for any role, including `admin
 
 The client always calls `/api` on its own origin. `netlify.toml` proxies that to Render.
 
+> **Keep `VITE_API_BASE_URL` as `/api`.** Do not set it to the Render address, even though `client/.env.example` suggests you may. The session cookie is `SameSite=Lax`, so the browser will not send it to a different site, and every request after sign-in would fail with 401. The proxy is what makes the app and the API one site.
+
 **Required edit to [`client/netlify.toml`](../client/netlify.toml)** — replace the placeholder:
 
 ```toml
@@ -90,21 +93,30 @@ must stay above the SPA catch-all, or API calls get served `index.html`.
 
 ---
 
-## 4. Seeding production
+## 4. Loading the demo data
 
-`server/seed.js` **deletes every document** in users, departments, doctors, patients and
-counters before inserting. It refuses to run when `NODE_ENV=production`.
+`server/seed.js` **deletes every patient, appointment, record, invoice, admission and user**
+in the target database and loads the demo dataset in their place. Only the audit log is
+kept.
 
-To seed the Atlas database once for the demo, run it from your machine with the Atlas
-URI, not on Render:
+It **refuses** to run against any database that is not on your own computer (such as
+Atlas), and whenever `NODE_ENV=production`, unless you add `--force`:
 
 ```bash
 cd server
-MONGO_URI="<atlas-uri>" SEED_PASSWORD="<demo-password>" npm run seed
+npm run seed -- --force
 ```
 
-Use a different `SEED_PASSWORD` than the local `Demo@1234`, since the deployed app is
-reachable by anyone with the URL.
+Run it from your machine with `server/.env` pointing at Atlas, never on Render.
+
+**Set a strong `SEED_PASSWORD` first.** Every demo account gets that password, and the
+live site is reachable by anyone with its address. The default `Demo@1234` is for local
+use only.
+
+**Keep local work off the live database.** If your local `.env` uses the same `hms`
+database as Render, every local test and reseed changes the live demo. Use a different
+name locally, for example `...mongodb.net/hms_dev?...`, and point at `hms` only when you
+mean to reset the live data.
 
 ---
 
@@ -143,7 +155,9 @@ Netlify domain. If it is absent, the problem is 1 or 2.
 ## 7. Free-tier behaviour
 
 Render free services sleep after about 15 minutes idle; the next request takes roughly
-50 seconds while the container restarts. Open the site a minute before any demo.
+50 seconds while the container restarts. The app shows no "waking up" message, so the
+first sign-in simply appears slow. Open `https://YOUR-API.onrender.com/api/health` a
+minute or two before any demo and wait for `"db":"connected"`.
 
 ---
 
@@ -162,4 +176,4 @@ it the driver uses a database called `test`. MongoDB creates `hms` on the first 
 `npm run seed` is that first write.
 
 `npm run seed` empties every collection in the database it points at (except the audit
-log). With `server/.env` pointing at Atlas, that is the shared database.
+log), which is why it needs `--force` for any database that is not on your computer.
