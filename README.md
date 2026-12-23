@@ -1,276 +1,264 @@
-# Hospital Management System (HMS)
+<div align="center">
 
-University project. MERN stack: MongoDB + Mongoose, Express, React (Vite) + MUI, Node.
+# 🏥 Hospital Management System
 
-**Current status: Phase 5 complete** — foundation and auth, departments and doctors,
-patients, appointments, medical records and prescriptions, laboratory and pharmacy.
+**A full-stack hospital management web app covering the patient journey, from registration and appointments through consultation, laboratory, pharmacy and admission to billing, with access control for seven staff roles.**
 
-| Phase | Scope | State |
-|---|---|---|
-| 1 | Foundation, authentication, RBAC, deploy config | Done |
-| 2 | Departments, doctors, patients | Done |
-| 3 | Appointments | Done |
-| 4 | Medical records and prescriptions | Done |
-| 5 | Laboratory and pharmacy | Done |
-| 6 | Billing and dashboard | Not started |
-| 7 | Reports, staff, audit log, role testing | Not started |
-| 8 | Final deploy, documentation, demo | Not started |
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)
+![MUI](https://img.shields.io/badge/MUI-6-007FFF?logo=mui&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)
+![Express](https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?logo=mongodb&logoColor=white)
 
-## Structure
+<img src="docs/screenshots/prescription-queue.png" alt="Prescription queue: finalised consultations with medicines still to hand over, each line with a Dispense button" width="900">
 
+<sub>The pharmacy's prescription queue. Every name and record shown is fake seed data.</sub>
+
+</div>
+
+---
+
+## Contents
+
+- [Highlights](#-highlights)
+- [Modules](#-modules)
+- [Who can do what](#-who-can-do-what)
+- [Tech stack and architecture](#-tech-stack-and-architecture)
+- [Getting started](#-getting-started)
+- [Demo accounts and a guided tour](#-demo-accounts-and-a-guided-tour)
+- [API overview](#-api-overview)
+- [Security](#-security)
+- [Testing](#-testing)
+- [Project structure](#-project-structure)
+- [Deployment](#-deployment)
+- [Project status](#-project-status)
+
+---
+
+## ✨ Highlights
+
+- **One patient journey, end to end.** A receptionist books the visit, a doctor writes the consultation and orders tests, the lab reports results, the pharmacy dispenses, a bed is assigned if needed, and the bill builds itself from all of it.
+- **Seven roles, each enforced on the server.** Every API route checks the caller's role, and hiding a button is only a convenience on top of that. A test script checks all 62 endpoints against every role on each run.
+- **Rules held by the database itself.** Unique indexes and single-step atomic updates make it impossible to double-book a slot, bill a visit twice, put two patients in one bed, dispense a prescription twice or overpay an invoice, even when people act at the same moment.
+- **Clinical privacy by design.** Lab, pharmacy, billing and admissions screens never receive diagnoses or notes, because those parts of the system never load them in the first place.
+- **Money handled exactly.** All amounts are stored as whole cents and every total is computed on the server.
+- **Everything is audited.** Sign-ins, every change, every record viewed, every export and every refused request is written to an audit log that cannot be edited or deleted.
+
+## 🧩 Modules
+
+| Module | What it does |
+|---|---|
+| **Users & roles** | Sign-in with a secure cookie; seven fixed roles; sessions end at once when an account is deactivated |
+| **Patients** | Registration with generated IDs (`PT-0001`), search, soft delete |
+| **Doctors & departments** | Doctor profiles with weekly availability and consultation fees |
+| **Appointments** | Free-slot lookup, booking, check-in, reschedule, cancel; double booking blocked by the database |
+| **Medical records** | Consultation notes, vitals, diagnosis, prescriptions; finalised records are read-only apart from addenda |
+| **Laboratory** | Test catalogue, worklist by status, sample collection, results that cannot be changed once entered |
+| **Pharmacy** | Medicine stock with low-stock and expiry alerts, restocking, a prescription queue, atomic dispensing |
+| **Admissions** | Wards and beds, a live bed board, admit, transfer and discharge, nightly bed charges |
+| **Billing & payments** | Invoices built from the visit's own charges, partial payments, discounts, voids, invoice and receipt PDFs |
+| **Dashboard** | Role-specific figures, work queues ("Waiting for a bed", "Next to collect") and quick actions |
+| **Reports** | Patients, appointments and revenue for any date range, with CSV export |
+| **Staff** | Employee records (`EMP-0001`), optionally linked to a login |
+| **Audit log** | Append-only record of who did what, viewable by the administrator |
+
+## 👥 Who can do what
+
+| | Admin | Doctor | Nurse | Receptionist | Lab | Pharmacist | Accountant |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| Patients | manage | view | manage | manage | view | view | view |
+| Appointments | manage | own | view | manage | | | |
+| Medical records | view | write | vitals | | | | |
+| Admissions | view | request, discharge | transfer, discharge | admit, discharge | | | |
+| Laboratory | view, catalogue | order | | | process, catalogue | | |
+| Pharmacy | dispense | view stock | | | | dispense | |
+| Billing | view | | | invoice, pay | | | full |
+| Reports | all | | | patients, appointments | | | revenue |
+| Departments, wards, staff, audit log | manage | | | | | | |
+
+A doctor sees only their own appointments, but reads every patient's history, because continuity of care needs the previous visit. The full matrix is in [`server/constants/permissions.js`](server/constants/permissions.js), the single place access is defined.
+
+## 🛠 Tech stack and architecture
+
+| Layer | Technology |
+|---|---|
+| Client | React 18, Vite 6, Material UI 6, MUI X DataGrid, React Router 7, React Hook Form |
+| Server | Node.js, Express 4, express-validator, helmet, express-rate-limit, pdfkit |
+| Database | MongoDB Atlas with Mongoose 9 |
+| Auth | JWT in an httpOnly cookie, bcrypt password hashing |
+| Hosting | Netlify (client) and Render (server) |
+
+```mermaid
+flowchart LR
+    B[Browser] -->|HTTPS| N[Netlify<br/>React app]
+    N -->|/api proxied, same origin| R[Render<br/>Express API]
+    R --> M[(MongoDB Atlas)]
 ```
-/server    Express API (routes -> controllers -> services -> models)
-/client    React SPA (Vite + MUI)
-/docs      Development plan and deployment guide
+
+Inside the server, every request passes through the same layers:
+
+```mermaid
+flowchart LR
+    RT[Routes<br/>auth · role check · validation · audit tag] --> C[Controllers<br/>request and response]
+    C --> S[Services<br/>business rules]
+    S --> MD[Models<br/>schemas and indexes]
 ```
 
-## Prerequisites
+## 🚀 Getting started
 
-- Node.js 18+
-- MongoDB — a local server, or a MongoDB Atlas cluster
+**Prerequisites:** Node.js 20 or newer, and a MongoDB database (a free MongoDB Atlas cluster, or MongoDB running locally).
 
-## Setup
-
-### Server
+### 1. Server
 
 ```bash
 cd server
 npm install
-cp .env.example .env     # then edit .env
-npm run seed             # demo users and fake clinical data
-npm run dev              # http://localhost:5000
+cp .env.example .env      # then fill in the values below
+npm run seed              # loads demo data (wipes the target database first)
+npm run dev               # http://localhost:5000
 ```
 
-Server environment variables:
+| Variable | Required | Purpose |
+|---|:-:|---|
+| `MONGO_URI` | ✅ | MongoDB connection string, ending in `/hms` |
+| `JWT_SECRET` | ✅ | Random string, at least 32 characters |
+| `CLIENT_ORIGIN` | in production | The client's URL, for CORS |
+| `NODE_ENV` | | `development` or `production` |
+| `PORT` | | API port, default `5000` |
+| `JWT_EXPIRES_IN` | | Session length, default `1h` |
+| `SEED_PASSWORD` | | Password for every demo account, default `Demo@1234` |
+| `LOGIN_LIMIT_PER_ACCOUNT` / `LOGIN_LIMIT_PER_IP` | | Failed sign-ins allowed per 15 minutes, default 10 and 50 |
+| `DNS_SERVERS` | | Only if connecting to Atlas fails with `querySrv ECONNREFUSED`, e.g. `8.8.8.8,1.1.1.1` |
 
-| Variable | Purpose |
-|---|---|
-| `NODE_ENV` | `development` or `production` |
-| `PORT` | API port (default 5000) |
-| `MONGO_URI` | MongoDB connection string |
-| `JWT_SECRET` | Long random string — change before deploying |
-| `JWT_EXPIRES_IN` | Token lifetime (default `1h`) |
-| `CLIENT_ORIGIN` | Allowed CORS origin(s), comma-separated |
-| `SEED_PASSWORD` | Password given to every seeded demo user |
+In production the server refuses to start if `JWT_SECRET` or `CLIENT_ORIGIN` is missing, so a misconfigured deploy fails loudly instead of quietly.
 
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) covers Atlas, Render and Netlify in full.
-
-### Client
+### 2. Client
 
 ```bash
 cd client
 npm install
-npm run dev              # http://localhost:5173
+npm run dev               # http://localhost:5173
 ```
 
-The client always calls `/api` on its own origin: Vite proxies it to the server in
-development, and Netlify redirects it to Render in production. No API URL needed in
-either case.
+The client always calls `/api` on its own address. Vite forwards that to the server during development, and Netlify does the same in production.
 
-## Demo accounts
+### Scripts
 
-Created by `npm run seed`. Password for all of them is `SEED_PASSWORD` (`Demo@1234` by default).
+| Where | Command | Does |
+|---|---|---|
+| server | `npm run dev` | Start the API with auto-restart |
+| server | `npm start` | Start the API |
+| server | `npm run seed` | Reset the database and load demo data |
+| server | `npm run rbac` | Check every role against every endpoint |
+| client | `npm run dev` | Start the app |
+| client | `npm run build` | Build for production into `client/dist` |
 
-| Username | Role |
+## 🎬 Demo accounts and a guided tour
+
+Every account's password is `SEED_PASSWORD` (`Demo@1234` unless you changed it). All data is fake.
+
+| Username | Role | Name |
+|---|---|---|
+| `admin` | Administrator | Alice Admin |
+| `doctor` | Doctor, Cardiology | Dr. David Perera |
+| `doctor2` | Doctor, Paediatrics | Dr. Niluka Senanayake |
+| `nurse` | Nurse | Nimal Nurse |
+| `receptionist` | Receptionist | Rita Reception |
+| `lab` | Lab technician | Lahiru Lab |
+| `pharmacist` | Pharmacist | Priya Pharmacy |
+| `accountant` | Accountant | Asela Accounts |
+
+**Follow one patient through the hospital:**
+
+1. **receptionist**: book an appointment, then **Check in** from the dashboard.
+2. **doctor**: **Start consultation**, write a diagnosis and a prescription, order a lab test, and request admission if needed.
+3. **lab**: **Collect** the sample, then enter the result. Results are final once saved.
+4. **receptionist**: **Admit** the patient to a free bed from the "Waiting for a bed" queue.
+5. **nurse**: transfer the patient between beds; after the doctor orders discharge, **Discharge**.
+6. **pharmacist**: **Dispense** from the prescription queue and watch the stock fall.
+7. **accountant**: **Create invoice**. Consultation, tests, medicines and bed nights appear on one bill. Take a payment and download the receipt PDF.
+8. **admin**: open the **Audit Log** to see every step above, including any refused requests.
+
+## 📡 API overview
+
+All routes sit under `/api`, and every route except health and sign-in requires a session.
+
+| Base path | Covers |
 |---|---|
-| `admin` | Administrator |
-| `doctor` | Doctor (Dr. David Perera, Cardiology) |
-| `doctor2` | Doctor (Dr. Niluka Senanayake, Paediatrics) |
-| `nurse` | Nurse |
-| `receptionist` | Receptionist |
-| `lab` | Lab Technician |
-| `pharmacist` | Pharmacist |
-| `accountant` | Accountant |
+| `/auth` | Sign in (rate-limited), sign out, current user |
+| `/patients`, `/doctors`, `/departments` | Core records; free slots at `/doctors/:id/slots`; history at `/patients/:id/records` |
+| `/appointments` | Book, reschedule, change status, cancel |
+| `/records` | Consultations, vitals, finalise, addenda |
+| `/lab-tests`, `/lab-requests` | Catalogue, orders, collect, result, cancel |
+| `/medicines`, `/pharmacy` | Stock, restock, alerts, prescription queue, dispense |
+| `/wards`, `/beds`, `/admissions` | Bed board, request, admit, transfer, order discharge, discharge |
+| `/invoices` | Create, sync charges, payments, discount, void, PDFs |
+| `/dashboard`, `/reports` | Role-specific figures; reports with `?format=csv` |
+| `/employees`, `/audit-logs` | Staff records; the read-only audit log |
 
-The seed also creates 4 departments, 10 patients (`PT-0001`–`PT-0010`), 10 appointments
-across today and tomorrow, 3 medical records (2 final, 1 draft), 8 lab tests, 3 lab
-requests in different statuses, and 12 medicines — including one low on stock, one
-expiring within 30 days and one already expired, so the pharmacy alerts have something
-to show.
+## 🔒 Security
 
-Fake data only. The seed refuses to run when `NODE_ENV=production`.
+- Passwords are hashed with **bcrypt** and never returned by the API.
+- Sessions are a **JWT in an httpOnly, SameSite cookie**, Secure in production, so page scripts cannot read them.
+- **Sign-in is rate-limited**, and it gives the same answer for an unknown user and a wrong password, so it cannot be used to find usernames.
+- **Every route checks the role on the server.** Hiding a button is a convenience only.
+- **Every write is validated and whitelisted field by field**, so extra fields in a request (for example a forged `status` or `total`) are ignored.
+- **CSV exports neutralise spreadsheet formulas**, so a patient named `=HYPERLINK(...)` cannot run code when the file is opened.
+- **The audit log is append-only.** The database layer refuses every update and delete.
+- **Only fake data is ever seeded**, and the seed refuses to run when `NODE_ENV=production`.
 
-## API
+## 🧪 Testing
 
-Every route below sits behind `auth` and `authorize(...roles)`. The role lists come from
-a single frozen matrix in [server/constants/permissions.js](server/constants/permissions.js);
-nothing else decides access.
+`npm run rbac` (in `server/`) signs in as every role and calls each of 62 endpoints, comparing the result with an expected matrix you can edit in one place:
 
-### Auth
+```
+496/496 cells passed across 62 endpoints and 8 callers
+All cells PASS: no role reached anything it should not.
+```
 
-| Method | Route | Access |
-|---|---|---|
-| GET | `/api/health` | Public |
-| POST | `/api/auth/login` | Public |
-| POST | `/api/auth/logout` | Public |
-| GET | `/api/auth/me` | Authenticated |
+It never creates, changes or deletes data, so it is safe to run against a deployed server: `npm run rbac -- https://your-site/api`. It exits with a non-zero code if any cell fails.
 
-Login sets a JWT in an httpOnly cookie.
+## 📁 Project structure
 
-### Core records
+```
+├── client/                  React app (Vite + MUI)
+│   └── src/
+│       ├── api/             API calls, one module per resource
+│       ├── auth/            Session context and route guards
+│       ├── components/      Shared tables, dialogs, empty and error states
+│       ├── config/          Permission mirror, route access, sidebar
+│       └── pages/           One folder per module
+├── server/                  Express API
+│   ├── constants/           Roles, permissions, statuses, limits
+│   ├── middleware/          Auth, role checks, validation, audit, rate limit
+│   ├── models/              Mongoose schemas and indexes
+│   ├── routes/ controllers/ services/ validators/
+│   ├── scripts/rbac-check.js
+│   └── seed.js
+└── docs/                    Deployment guide, development plan, screenshots
+```
 
-`/api/departments`, `/api/doctors` and `/api/patients` each expose the generic CRUD set
-built by [server/routes/crudRouter.js](server/routes/crudRouter.js):
-`GET /`, `GET /:id`, `POST /`, `PATCH /:id`, `DELETE /:id` (soft delete, `active: false`).
+## ☁️ Deployment
 
-| Resource | Read | Write |
-|---|---|---|
-| Departments | all staff | admin |
-| Doctors | all staff | admin |
-| Patients | all staff | admin, receptionist, nurse |
+The client deploys to **Netlify** and the server to **Render**, with **MongoDB Atlas** as the database. Netlify forwards `/api` to Render, so the browser only ever talks to one address. Step-by-step settings, environment variables and troubleshooting are in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
-Patient IDs are generated atomically from a counter collection, so `PT-0001` can never
-be issued twice. List endpoints paginate server-side and escape user input before
-building any search regex.
+## 📌 Project status
 
-Two extra routes hang off these:
+| Phase | Scope | |
+|---|---|:-:|
+| 1 | Foundation, authentication, role-based access | ✅ |
+| 2 | Departments, doctors, patients | ✅ |
+| 3 | Appointments | ✅ |
+| 4 | Medical records and prescriptions | ✅ |
+| 5 | Laboratory and pharmacy | ✅ |
+| 6 | Billing and dashboard | ✅ |
+| 7 | Reports, staff, audit log, role testing | ✅ |
+| + | Admissions, dashboard work queues | ✅ |
+| 8 | Final deploy, documentation, demo | ⏳ |
 
-| Method | Route | Access |
-|---|---|---|
-| GET | `/api/doctors/:id/slots` | admin, receptionist, nurse, doctor |
-| GET | `/api/patients/:id/records` | admin, doctor, nurse |
+---
 
-`/patients/:id/records` is mounted on the patients router for a natural URL but guarded
-by the **medical records** matrix, which is narrower than the patients one.
-
-### Appointments
-
-| Method | Route | Access |
-|---|---|---|
-| GET | `/api/appointments` | admin, receptionist, nurse, doctor |
-| GET | `/api/appointments/:id` | admin, receptionist, nurse, doctor |
-| POST | `/api/appointments` | admin, receptionist |
-| PATCH | `/api/appointments/:id/reschedule` | admin, receptionist |
-| PATCH | `/api/appointments/:id/status` | admin, receptionist, doctor |
-| PATCH | `/api/appointments/:id/cancel` | admin, receptionist |
-
-A doctor sees only their own appointments: the service overwrites the query filter with
-their profile id, so an explicit `?doctor=` cannot widen it, and another doctor's
-appointment returns 404 rather than 403.
-
-Double booking is prevented in the database, not in application code — a unique index on
-`{doctor, date, startTime}` with `partialFilterExpression: { isActive: true }`. Cancelling
-or marking no-show clears `isActive`, which frees the slot. The duplicate-key error is
-caught and returned as `409 Slot already booked`.
-
-Dates are `"YYYY-MM-DD"` strings and times `"HH:mm"`, with "now" resolved in
-`Asia/Colombo` — Render runs in UTC, and a UTC midnight reads as the previous day in
-Colombo for five and a half hours.
-
-### Medical records
-
-| Method | Route | Access |
-|---|---|---|
-| POST | `/api/records` | doctor |
-| GET | `/api/records/:id` | admin, doctor, nurse |
-| GET | `/api/records/by-appointment/:appointmentId` | admin, doctor, nurse |
-| PATCH | `/api/records/:id` | doctor, nurse |
-| PATCH | `/api/records/:id/finalize` | doctor |
-| POST | `/api/records/:id/addenda` | doctor |
-| GET | `/api/records/:id/lab-requests` | admin, doctor, nurse |
-
-A record can only be created for a `checked_in` appointment belonging to the logged-in
-doctor, and a unique index on `appointment` guarantees one record per visit. Finalizing
-requires a diagnosis plus either notes or at least one prescription; it sets
-`status: final` and moves the appointment to `completed`.
-
-`PATCH /:id` is shared by doctors and nurses, but a nurse may write `vitals` and nothing
-else — the whitelist is a separate, shorter field list, so a nurse posting a diagnosis
-gets 200 with only the vitals saved. Vitals merge rather than replace.
-
-A final record is read-only. The only permitted changes are an addendum by the owning
-doctor, and the `dispensed`/`medicine` fields of a prescription line written by the
-pharmacy dispense path.
-
-Receptionist, lab, pharmacist and accountant have no access to any of these routes.
-
-### Laboratory
-
-| Method | Route | Access |
-|---|---|---|
-| — | `/api/lab-tests` (CRUD set) | read: admin, lab, doctor · write: admin, lab |
-| GET | `/api/lab-requests` | admin, lab, doctor |
-| GET | `/api/lab-requests/:id` | admin, lab, doctor |
-| POST | `/api/lab-requests` | doctor |
-| PATCH | `/api/lab-requests/:id/collect` | lab |
-| PATCH | `/api/lab-requests/:id/result` | lab |
-| PATCH | `/api/lab-requests/:id/cancel` | doctor |
-
-Status flow: `requested → sample_collected → resulted`, with `cancelled` reachable from
-the first two only. The transition table has no edge out of `resulted`, which is what
-makes results immutable.
-
-**Lab staff never receive clinical content.** The lab path uses a different populate set
-that does not fetch the medical record at all, and the response is built by naming
-fields — patient name, patient ID, gender, **age derived from the date of birth**, the
-test, the priority and the request's own clinical note. Diagnosis, notes, treatment plan
-and vitals are not filtered out on the way; they are never loaded.
-
-`priceAtRequest` is copied from the catalogue when the request is created, so later price
-changes do not rewrite history.
-
-### Pharmacy
-
-| Method | Route | Access |
-|---|---|---|
-| — | `/api/medicines` (CRUD set) | read: admin, pharmacist, doctor · write: admin, pharmacist |
-| PATCH | `/api/medicines/:id/restock` | admin, pharmacist |
-| GET | `/api/pharmacy/prescriptions` | admin, pharmacist |
-| GET | `/api/pharmacy/prescriptions/:id` | admin, pharmacist |
-| POST | `/api/pharmacy/dispense` | admin, pharmacist |
-| GET | `/api/pharmacy/dispensings` | admin, pharmacist |
-| GET | `/api/pharmacy/alerts` | admin, pharmacist |
-
-Stock moves only through restock and dispense: `quantity` is accepted when a medicine is
-created but excluded from the update whitelist, so it cannot be edited by hand. Expired,
-inactive and low-stock states are derived on read rather than stored.
-
-Dispensing is four steps:
-
-1. **Claim** the prescription line with a `findOneAndUpdate` that also requires
-   `dispensed: false`, so only one caller can win.
-2. **Deduct** stock with `$inc`, under a filter demanding the medicine be active,
-   unexpired and sufficiently stocked.
-3. **Revert** the claim if the deduction matched nothing, and say which condition failed.
-4. **Record** a `Dispensing` row, with the total computed server-side.
-
-MongoDB transactions are not used — they require a replica set, and the development
-database is standalone. The revert covers a failed deduction. It does not cover the
-process dying between steps 1 and 4, which would leave a claimed line with no stock
-movement and no `Dispensing` row; that window is documented at the call site and is
-findable afterwards.
-
-The pharmacy queue is minimised the same way the lab worklist is: patient, prescribing
-doctor, visit date and the prescription lines, never the diagnosis or notes.
-
-Medicine expiry dates are stored as `"YYYY-MM-DD"` strings like every other date in the
-system, so a medicine does not become undispensable the evening before it expires.
-
-## Security notes
-
-- Passwords hashed with bcrypt; `passwordHash` is never returned by the API.
-- JWT stored in an httpOnly cookie, so page scripts cannot read it.
-- Login returns the same message for an unknown user and a wrong password, so the
-  endpoint cannot be used to discover valid usernames.
-- `active: false` is checked on every request, so deactivating a user ends their
-  existing session immediately rather than at token expiry.
-- Every route is authorised server-side. Hiding sidebar items is cosmetic only — the
-  client mirrors the permission matrix in
-  [client/src/config/permissions.js](client/src/config/permissions.js), and that copy
-  decides menus and nothing else.
-- Writes are validated and field-whitelisted. Nested objects are rebuilt field by field;
-  whitelisting the top level alone would let `vitals` or a prescription line carry
-  anything.
-- Totals and stock changes are computed on the server only.
-
-## Deployment
-
-**Server (Render):** root directory `server`, build `npm install`, start `npm start`.
-Set all server environment variables, with `NODE_ENV=production` and `CLIENT_ORIGIN`
-pointing at the Netlify URL.
-
-**Client (Netlify):** base directory `client`, build `npm run build`, publish `client/dist`.
-In [client/netlify.toml](client/netlify.toml), replace `REPLACE-WITH-RENDER-APP` with the
-real Render hostname.
-
-Never commit `.env`.
+<div align="center">
+<sub>University project. All patient and staff data in this repository is fictional.</sub>
+</div>
