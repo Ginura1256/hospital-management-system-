@@ -22,31 +22,24 @@ import InvoiceDetailPage from "./pages/billing/InvoiceDetailPage";
 import ReportsPage from "./pages/reports/ReportsPage";
 import StaffPage from "./pages/staff/StaffPage";
 import AuditLogPage from "./pages/audit/AuditLogPage";
-import { PERMISSIONS } from "./config/permissions";
+import { ROUTE_ROLES as R } from "./config/routeAccess";
 
-// Route guards read the same permission mirror as the sidebar, so a page can
-// never be in the menu for a role that cannot open it, or the other way round.
+// Route guards come from config/routeAccess.js, the same table the login page
+// uses to decide whether it may return a user to the page they came from.
 // (They are still courtesy: the server enforces every one of these again.)
-const P = PERMISSIONS;
-const WRITES_PATIENTS = P.patients.write;
-const READS_APPOINTMENTS = P.appointments.read;
-const READS_RECORDS = P.medicalRecords.read;
-// A consultation is opened by the clinician who works in it. Admin reads
-// finished records, but has no business in a live consultation screen.
-const RUNS_CONSULTATION = P.medicalRecords.vitals;
-const LAB_CATALOGUE = P.labTests.write;
-// The bench plus admin oversight; a doctor follows orders from the consultation.
-const LAB_WORKLIST = [...new Set([...P.labRequests.process, "admin"])];
-const READS_MEDICINES = P.medicines.read;
-const PHARMACY = P.pharmacy.read;
-// Clinical roles are absent from billing entirely, in the route as well as the
-// sidebar: a doctor typing the URL gets the same answer the API would give.
-const READS_BILLING = P.invoices.read;
-// Any role with at least one report. The page shows only that role's tabs.
-const READS_REPORTS = [...new Set(Object.values(P.reports).flat())];
-const WRITES_DEPARTMENTS = P.departments.write;
-const READS_STAFF = P.employees.read;
-const READS_AUDIT = P.auditLogs.read;
+const WRITES_PATIENTS = R.writesPatients;
+const READS_APPOINTMENTS = R.appointments;
+const READS_RECORDS = R.records;
+const RUNS_CONSULTATION = R.consultation;
+const LAB_CATALOGUE = R.labCatalogue;
+const LAB_WORKLIST = R.labWorklist;
+const READS_MEDICINES = R.medicines;
+const PHARMACY = R.pharmacyQueue;
+const READS_BILLING = R.billing;
+const READS_REPORTS = R.reports;
+const WRITES_DEPARTMENTS = R.departments;
+const READS_STAFF = R.staff;
+const READS_AUDIT = R.audit;
 
 export default function App() {
   return (

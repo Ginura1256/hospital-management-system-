@@ -6,6 +6,10 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  // True after a deliberate sign-out (button or idle timeout). The route guard
+  // reads it to redirect to login WITHOUT remembering the page: whoever signs
+  // in next is not necessarily the person who was looking at it.
+  const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -29,6 +33,7 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (username, password) => {
     const res = await client.post("/auth/login", { username, password });
+    setSignedOut(false);
     setUser(res.data.data);
     return res.data.data;
   }, []);
@@ -37,12 +42,15 @@ export function AuthProvider({ children }) {
     try {
       await client.post("/auth/logout");
     } finally {
+      // Set before the user is cleared, so the guard that reacts to the
+      // missing user already knows this was a sign-out.
+      setSignedOut(true);
       setUser(null);
     }
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, signedOut, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

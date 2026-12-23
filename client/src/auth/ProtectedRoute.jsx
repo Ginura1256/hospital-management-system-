@@ -4,7 +4,7 @@ import { useAuth } from "./AuthContext";
 import Forbidden from "../pages/Forbidden";
 
 export default function ProtectedRoute({ roles }) {
-  const { user, loading } = useAuth();
+  const { user, loading, signedOut } = useAuth();
   const location = useLocation();
 
   // Without this gate the login page flashes while /auth/me is still in flight.
@@ -17,7 +17,10 @@ export default function ProtectedRoute({ roles }) {
   }
 
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    // After a sign-out, no return address: the next person starts at their
+    // own dashboard. Otherwise (opening a bookmarked page while signed out)
+    // remember it, and the login page returns there if the role allows.
+    return <Navigate to="/login" replace state={signedOut ? undefined : { from: location }} />;
   }
 
   // Signed in but the wrong role: say so, rather than quietly sending them to

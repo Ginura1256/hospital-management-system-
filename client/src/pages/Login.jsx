@@ -14,6 +14,7 @@ import {
 import LocalHospitalIcon from "@mui/icons-material/LocalHospital";
 import { useAuth } from "../auth/AuthContext";
 import { apiMessage, safeNextPath } from "../api/client";
+import { canOpen } from "../config/routeAccess";
 
 export default function Login() {
   const { user, loading, login } = useAuth();
@@ -25,8 +26,13 @@ export default function Login() {
   // is a full page load, which loses router state). Both are checked.
   const params = new URLSearchParams(location.search);
   const expired = params.get("expired") === "1";
-  const destination =
-    safeNextPath(location.state?.from?.pathname) || safeNextPath(params.get("next")) || "/dashboard";
+  const remembered =
+    safeNextPath(location.state?.from?.pathname) || safeNextPath(params.get("next"));
+
+  // The remembered page belongs to whoever was signed in before, who may not
+  // be the person signing in now. Return there only if THIS role may open it;
+  // otherwise start at the dashboard rather than at a "Not allowed" page.
+  const destinationFor = (role) => (remembered && canOpen(role, remembered) ? remembered : "/dashboard");
 
   const [form, setForm] = useState({ username: "", password: "" });
   const [fieldErrors, setFieldErrors] = useState({});
@@ -42,7 +48,7 @@ export default function Login() {
   }
 
   if (user) {
-    return <Navigate to={destination} replace />;
+    return <Navigate to={destinationFor(user.role)} replace />;
   }
 
   const handleChange = (e) => {
@@ -66,8 +72,8 @@ export default function Login() {
 
     setSubmitting(true);
     try {
-      await login(form.username.trim(), form.password);
-      navigate(destination, { replace: true });
+      const signedIn = await login(form.username.trim(), form.password);
+      navigate(destinationFor(signedIn.role), { replace: true });
     } catch (err) {
       // 429 from the rate limiter carries its own sentence; so does 401.
       setError(apiMessage(err, "Sign-in failed"));
