@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Alert, Button, Paper, Stack, Tab, Tabs, TextField } from "@mui/material";
 import PageHeader from "../../components/PageHeader";
 import { useAuth } from "../../auth/AuthContext";
@@ -26,10 +27,17 @@ export default function ReportsPage() {
   // to any role with at least one, and the server refuses the rest.
   const available = reportsFor(user?.role);
 
-  const [tab, setTab] = useState(available[0]);
+  // A dashboard card can open a specific report and range, for example
+  // ?tab=revenue&from=2026-12-01&to=2026-12-23. A tab this role does not have,
+  // or a date that is not a date, is ignored in favour of the defaults.
+  const [params] = useSearchParams();
+  const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const linkTab = params.get("tab");
+
+  const [tab, setTab] = useState(available.includes(linkTab) ? linkTab : available[0]);
   // Default: the last seven days, today included.
-  const [from, setFrom] = useState(addDays(today(), -6));
-  const [to, setTo] = useState(today());
+  const [from, setFrom] = useState(isDate(params.get("from")) ? params.get("from") : addDays(today(), -6));
+  const [to, setTo] = useState(isDate(params.get("to")) ? params.get("to") : today());
 
   const problem = rangeProblem(from, to);
 

@@ -57,7 +57,10 @@ async function countToday(date, extra = {}) {
   return Appointment.countDocuments({ ...todayAppointmentFilter(date), ...extra });
 }
 
-const card = (label, value, extra = {}) => ({ label, value, ...extra });
+// key: a stable name for what the card counts, so the client can link a
+// card to the page behind it without matching on its label text. Cards that
+// count the same thing for different roles share a key.
+const card = (key, label, value, extra = {}) => ({ key, label, value, ...extra });
 
 // One builder per role. Each returns only that role's cards.
 const BUILDERS = {
@@ -76,17 +79,17 @@ const BUILDERS = {
     ]);
 
     return [
-      card("Total patients", patients),
-      card("Today's appointments", appointments),
-      card("Revenue today", revenue.total, { money: true }),
-      card("Outstanding balance", outstanding.total, {
+      card("totalPatients", "Total patients", patients),
+      card("appointmentsToday", "Today's appointments", appointments),
+      card("revenueToday", "Revenue today", revenue.total, { money: true }),
+      card("outstandingBalance", "Outstanding balance", outstanding.total, {
         money: true,
         hint: `${outstanding.count} open`,
       }),
-      card("Pending lab requests", pendingLabs),
-      card("Low stock", alerts.lowStock, { hint: "medicines" }),
-      card("Expiring soon", alerts.expiringSoon, { hint: "within 30 days" }),
-      card("Expired", alerts.expired, { hint: "remove from shelf" }),
+      card("labPending", "Pending lab requests", pendingLabs),
+      card("lowStock", "Low stock", alerts.lowStock, { hint: "medicines" }),
+      card("expiringSoon", "Expiring soon", alerts.expiringSoon, { hint: "within 30 days" }),
+      card("expired", "Expired", alerts.expired, { hint: "remove from shelf" }),
     ];
   },
 
@@ -96,7 +99,7 @@ const BUILDERS = {
     // to count rather than counting everybody's.
     const profile = await doctorProfileFor(user);
     if (!profile) {
-      return [card("My appointments today", 0), card("Lab results to review", 0)];
+      return [card("myAppointmentsToday", "My appointments today", 0), card("labResults", "Lab results to review", 0)];
     }
 
     const [appointments, results] = await Promise.all([
@@ -105,8 +108,8 @@ const BUILDERS = {
     ]);
 
     return [
-      card("My appointments today", appointments),
-      card("Lab results to review", results),
+      card("myAppointmentsToday", "My appointments today", appointments),
+      card("labResults", "Lab results to review", results),
     ];
   },
 
@@ -120,9 +123,9 @@ const BUILDERS = {
     ]);
 
     return [
-      card("Today's appointments", appointments),
-      card("Waiting (checked in)", waiting),
-      card("Unpaid invoices", unpaid),
+      card("appointmentsToday", "Today's appointments", appointments),
+      card("checkedIn", "Waiting (checked in)", waiting),
+      card("openInvoices", "Unpaid invoices", unpaid),
     ];
   },
 
@@ -140,10 +143,10 @@ const BUILDERS = {
     ]);
 
     return [
-      card("Revenue today", today.total, { money: true, hint: `${today.count} payments` }),
-      card("Revenue this month", thisMonth.total, { money: true }),
-      card("Outstanding balance", outstanding.total, { money: true }),
-      card("Unpaid or partial", openCount, { hint: "invoices" }),
+      card("revenueToday", "Revenue today", today.total, { money: true, hint: `${today.count} payments` }),
+      card("revenueMonth", "Revenue this month", thisMonth.total, { money: true }),
+      card("outstandingBalance", "Outstanding balance", outstanding.total, { money: true }),
+      card("openInvoices", "Unpaid or partial", openCount, { hint: "invoices" }),
     ];
   },
 
@@ -158,7 +161,7 @@ const BUILDERS = {
       }),
     ]);
 
-    return [card("Pending requests", pending), card("Urgent", urgent, { hint: "of those pending" })];
+    return [card("labPending", "Pending requests", pending), card("labUrgent", "Urgent", urgent, { hint: "of those pending" })];
   },
 
   async [ROLES.PHARMACIST]() {
@@ -172,10 +175,10 @@ const BUILDERS = {
     ]);
 
     return [
-      card("Prescriptions waiting", waiting),
-      card("Low stock", alerts.lowStock, { hint: "medicines" }),
-      card("Expiring soon", alerts.expiringSoon, { hint: "within 30 days" }),
-      card("Expired", alerts.expired, { hint: "remove from shelf" }),
+      card("prescriptionsWaiting", "Prescriptions waiting", waiting),
+      card("lowStock", "Low stock", alerts.lowStock, { hint: "medicines" }),
+      card("expiringSoon", "Expiring soon", alerts.expiringSoon, { hint: "within 30 days" }),
+      card("expired", "Expired", alerts.expired, { hint: "remove from shelf" }),
     ];
   },
 
@@ -185,7 +188,7 @@ const BUILDERS = {
       countToday(date, { status: APPOINTMENT_STATUSES.CHECKED_IN }),
     ]);
 
-    return [card("Today's appointments", appointments), card("Checked-in patients", checkedIn)];
+    return [card("appointmentsToday", "Today's appointments", appointments), card("checkedIn", "Checked-in patients", checkedIn)];
   },
 };
 

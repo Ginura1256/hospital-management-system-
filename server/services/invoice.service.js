@@ -11,6 +11,9 @@ const {
   statusForBalance,
 } = require("../constants/billing");
 const { buildLines, subtotalOf, sourceKey } = require("./charge.service");
+
+// A list filter, never a status an invoice can have.
+const OPEN_STATUS = "open";
 const { assertAmount } = require("../utils/money");
 const { parsePagination, paginatedResult } = require("../utils/pagination");
 const { isValidCalendarDate, clinicDayRange } = require("../utils/datetime");
@@ -266,7 +269,12 @@ async function voidInvoice(id, { voidReason }, _user) {
 function buildFilter(query) {
   const filter = {};
 
-  if (query.status && INVOICE_STATUS_LIST.includes(query.status)) {
+  if (query.status === OPEN_STATUS) {
+    // "open" is not a stored status: it is the bills still waiting for money,
+    // the same set the dashboard counts as unpaid invoices and outstanding
+    // balance. Without it, a card's number and the list it opens would differ.
+    filter.status = { $in: [INVOICE_STATUSES.UNPAID, INVOICE_STATUSES.PARTIAL] };
+  } else if (query.status && INVOICE_STATUS_LIST.includes(query.status)) {
     filter.status = query.status;
   }
 

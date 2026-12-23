@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Button, Chip, Divider, Snackbar, Stack, Tab, Tabs } from "@mui/material";
 import PageHeader from "../../components/PageHeader";
 import DataTable from "../../components/DataTable";
@@ -22,7 +23,12 @@ export default function LabWorklistPage() {
   const { user } = useAuth();
   const mayProcess = can(user.role, "labRequests", "process");
 
-  const [tab, setTab] = useState(0);
+  // ?status=sample_collected (from the dashboard) opens on that tab; an
+  // unknown value falls back to the first.
+  const [params] = useSearchParams();
+  const linkedTab = TABS.findIndex((t) => t.status === params.get("status"));
+
+  const [tab, setTab] = useState(linkedTab >= 0 ? linkedTab : 0);
   const [resulting, setResulting] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

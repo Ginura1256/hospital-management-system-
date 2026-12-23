@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Alert, Button, Snackbar, Stack } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import PageHeader from "../../components/PageHeader";
@@ -19,6 +19,8 @@ import BookAppointmentDialog from "./BookAppointmentDialog";
 import RescheduleDialog from "./RescheduleDialog";
 import CancelDialog from "./CancelDialog";
 
+const LINKABLE_STATUSES = ["scheduled", "checked_in", "completed", "cancelled", "no_show"];
+
 export default function AppointmentsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -29,12 +31,31 @@ export default function AppointmentsPage() {
   // this the server capability would exist with nothing in the UI linking to it.
   const mayRecordVitals = !mayConsult && canEditVitals(user.role);
 
-  const [date, setDate] = useState(today());
+  // A dashboard card or quick action can open this page pre-filtered
+  // (?date=, ?status=) or with the booking dialog open (?action=book). Every
+  // value is checked; anything unexpected falls back to the normal default.
+  const [params, setParams] = useSearchParams();
+  const linkDate = params.get("date");
+  const linkStatus = params.get("status");
+
+  const [date, setDate] = useState(
+    linkDate && /^\d{4}-\d{2}-\d{2}$/.test(linkDate) ? linkDate : today()
+  );
   const [doctorId, setDoctorId] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(LINKABLE_STATUSES.includes(linkStatus) ? linkStatus : "");
   const [doctors, setDoctors] = useState([]);
 
-  const [booking, setBooking] = useState(false);
+  const [booking, setBooking] = useState(mayBook && params.get("action") === "book");
+
+  // The action is a one-off: drop it from the address so a refresh or the
+  // back button does not reopen the dialog. Filters stay; they describe the view.
+  useEffect(() => {
+    if (params.has("action")) {
+      const next = new URLSearchParams(params);
+      next.delete("action");
+      setParams(next, { replace: true });
+    }
+  }, [params, setParams]);
   const [rescheduling, setRescheduling] = useState(null);
   const [cancelling, setCancelling] = useState(null);
   const [confirm, setConfirm] = useState(null);

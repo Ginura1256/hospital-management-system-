@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button, MenuItem, Paper, Stack, TextField } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import PageHeader from "../../components/PageHeader";
@@ -13,17 +13,33 @@ import { formatCents } from "../../utils/money";
 import InvoiceStatusChip, { INVOICE_STATUS_OPTIONS } from "./InvoiceStatusChip";
 import CreateInvoiceDialog from "./CreateInvoiceDialog";
 
+const STATUS_FILTERS = ["open", ...INVOICE_STATUS_OPTIONS.map((o) => o.value)];
+
 export default function BillingPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [status, setStatus] = useState("");
+  const canCreate = can(user?.role, "invoices", "create");
+
+  // A dashboard card can open this page filtered (?status=open) and a quick
+  // action can open it with the create dialog showing (?action=create).
+  const [params, setParams] = useSearchParams();
+  const linkStatus = params.get("status");
+
+  const [status, setStatus] = useState(STATUS_FILTERS.includes(linkStatus) ? linkStatus : "");
   const [invoiceNo, setInvoiceNo] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(canCreate && params.get("action") === "create");
 
-  const canCreate = can(user?.role, "invoices", "create");
+  // One-off: remove the action so a refresh does not reopen the dialog.
+  useEffect(() => {
+    if (params.has("action")) {
+      const next = new URLSearchParams(params);
+      next.delete("action");
+      setParams(next, { replace: true });
+    }
+  }, [params, setParams]);
 
   const extraParams = useMemo(
     () => ({
@@ -114,6 +130,9 @@ export default function BillingPage() {
             size="small"
           >
             <MenuItem value="">All</MenuItem>
+            {/* Not a status an invoice can have: the bills still owed money,
+                the same set the dashboard's cards count. */}
+            <MenuItem value="open">Open (unpaid or part paid)</MenuItem>
             {INVOICE_STATUS_OPTIONS.map((option) => (
               <MenuItem key={option.value} value={option.value}>
                 {option.label}

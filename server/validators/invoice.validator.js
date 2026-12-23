@@ -56,10 +56,11 @@ module.exports = {
   void: [reason("voidReason", "Void reason")],
 
   list: [
+    // "open" = unpaid or part paid: a filter value, not a stored status.
     query("status")
       .optional({ values: "falsy" })
-      .isIn(INVOICE_STATUS_LIST)
-      .withMessage(`Status must be one of: ${INVOICE_STATUS_LIST.join(", ")}`),
+      .isIn([...INVOICE_STATUS_LIST, "open"])
+      .withMessage(`Status must be one of: ${[...INVOICE_STATUS_LIST, "open"].join(", ")}`),
     query("patient").optional({ values: "falsy" }).isMongoId().withMessage("Invalid patient"),
     query("invoiceNo")
       .optional({ values: "falsy" })
