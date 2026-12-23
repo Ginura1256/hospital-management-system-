@@ -18,6 +18,8 @@ const AUDIT_ENTITY = {
   labTests: "lab_test",
   medicines: "medicine",
   employees: "employee",
+  wards: "ward",
+  beds: "bed",
 };
 
 // Builds a fully guarded CRUD router. Every route gets auth + authorize from the

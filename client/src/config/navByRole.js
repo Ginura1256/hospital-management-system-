@@ -11,6 +11,8 @@ import ReceiptIcon from "@mui/icons-material/ReceiptLong";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 import BadgeIcon from "@mui/icons-material/Badge";
 import HistoryIcon from "@mui/icons-material/History";
+import HotelIcon from "@mui/icons-material/Hotel";
+import BedIcon from "@mui/icons-material/SingleBed";
 import { can, canRead, canWrite, reportsFor } from "./permissions";
 
 // Menu items are derived from the same matrix the server enforces, so the sidebar
@@ -35,6 +37,12 @@ const ITEMS = [
     to: "/doctors",
     icon: MedicalServicesIcon,
     show: (role) => canRead(role, "doctors"),
+  },
+  {
+    label: "Admissions",
+    to: "/admissions",
+    icon: HotelIcon,
+    show: (role) => canRead(role, "admissions"),
   },
   {
     label: "Lab Worklist",
@@ -80,6 +88,12 @@ const ITEMS = [
     to: "/departments",
     icon: ApartmentIcon,
     show: (role) => canWrite(role, "departments"),
+  },
+  {
+    label: "Wards & Beds",
+    to: "/wards",
+    icon: BedIcon,
+    show: (role) => canWrite(role, "wards"),
   },
   {
     label: "Staff",

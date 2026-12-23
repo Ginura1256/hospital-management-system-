@@ -18,5 +18,8 @@ router.use("/dashboard", require("./dashboard.routes"));
 router.use("/reports", require("./report.routes"));
 router.use("/employees", require("./employee.routes"));
 router.use("/audit-logs", require("./audit.routes"));
+router.use("/wards", require("./ward.routes"));
+router.use("/beds", require("./bed.routes"));
+router.use("/admissions", require("./admission.routes"));
 
 module.exports = router;

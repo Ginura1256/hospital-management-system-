@@ -14,6 +14,9 @@ const Medicine = require("./models/Medicine");
 const Dispensing = require("./models/Dispensing");
 const Invoice = require("./models/Invoice");
 const Employee = require("./models/Employee");
+const Ward = require("./models/Ward");
+const Bed = require("./models/Bed");
+const Admission = require("./models/Admission");
 // AuditLog is deliberately not required here. The log is append-only, and the
 // seed honours that too: reseeding clears every other collection but leaves
 // the history of who did what untouched.
@@ -493,6 +496,240 @@ async function seedInvoices({ records, accountantUser }) {
   return created;
 }
 
+// --------------------------------------------------------------- admissions
+
+// [name, type, department index or null, rupees per night, bed prefix, beds, beds out of service]
+const WARDS = [
+  ["General Ward", "general", 0, 2500, "G", 8, []],
+  ["Intensive Care Unit", "icu", null, 15000, "I", 4, ["I-04"]],
+  ["Paediatric Ward", "paediatric", 2, 3000, "P", 4, []],
+];
+
+async function seedWards(departments) {
+  const wards = [];
+  const beds = {};
+  for (const [name, type, dept, dailyRate, prefix, count, broken] of WARDS) {
+    const ward = await Ward.create({
+      name,
+      type,
+      department: dept === null ? null : departments[dept]._id,
+      dailyRate,
+    });
+    wards.push(ward);
+    for (let i = 1; i <= count; i += 1) {
+      const label = `${prefix}-${String(i).padStart(2, "0")}`;
+      beds[label] = await Bed.create({ ward: ward._id, label, outOfService: broken.includes(label) });
+      beds[label].wardDoc = ward;
+    }
+  }
+  return { wards, beds };
+}
+
+// Fake inpatient consultations. Clinical text lives here, in the record, and
+// never on the admission.
+const INPATIENT_TEMPLATES = {
+  dengue: {
+    chiefComplaint: "High fever, body aches and vomiting for four days",
+    vitals: { bloodPressure: "100/64", pulse: 108, temperature: 38.9, weight: 61, height: 164, spo2: 97 },
+    diagnosis: "Dengue fever with warning signs",
+    clinicalNotes: "Persistent vomiting, abdominal tenderness. Platelets falling. Needs monitoring and fluids.",
+    treatmentPlan: "Admit. IV fluids, platelet count twice daily, paracetamol only, no NSAIDs.",
+    prescriptions: [
+      { medicineName: "Paracetamol", dose: "500 mg", frequency: "Every 6 hours", durationDays: 5, instructions: "Not more than 4 doses a day" },
+    ],
+  },
+  pneumonia: {
+    chiefComplaint: "Cough with fever and breathlessness for five days",
+    vitals: { bloodPressure: "122/78", pulse: 102, temperature: 38.4, weight: 70, height: 172, spo2: 92 },
+    diagnosis: "Community-acquired pneumonia",
+    clinicalNotes: "Crackles right lower zone. Oxygen saturation 92% on air.",
+    treatmentPlan: "Admit. Oxygen to keep saturation above 94%, IV antibiotics, chest X-ray.",
+    prescriptions: [],
+  },
+  bronchiolitis: {
+    chiefComplaint: "Wheeze and poor feeding for two days",
+    vitals: { pulse: 150, temperature: 37.9, weight: 9, spo2: 93 },
+    diagnosis: "Acute bronchiolitis",
+    clinicalNotes: "Subcostal recession, feeding less than half of usual amount.",
+    treatmentPlan: "Admit for oxygen and feeding support. Review daily.",
+    prescriptions: [],
+  },
+};
+
+// A Colombo wall-clock time `daysAgo` days back, as an instant.
+function clinicTime(today, daysAgo, hh, mm = 0) {
+  const { clinicMidnight } = require("./utils/datetime");
+  return new Date(clinicMidnight(addDays(today, -daysAgo)).getTime() + (hh * 60 + mm) * 60000);
+}
+
+function stayIn(bed, from, to = null) {
+  return {
+    _id: new mongoose.Types.ObjectId(),
+    ward: bed.wardDoc._id,
+    bed: bed._id,
+    wardName: bed.wardDoc.name,
+    bedLabel: bed.label,
+    ratePerNight: bed.wardDoc.dailyRate,
+    from,
+    to,
+  };
+}
+
+// One admission in each state. All past times are fixed whole days back, so
+// the seed produces the same picture at any hour it is run:
+//   ADM-0001 discharged       4 days ago: 1 night ICU, then 2 nights General,
+//                             on a finished visit with NO invoice yet, so
+//                             "Create invoice" shows a bill with bed nights
+//   ADM-0002 admitted         yesterday, General Ward
+//   ADM-0003 discharge ordered  2 days ago, Paediatric Ward
+//   ADM-0004 requested        today's open consultation, waiting for a bed
+async function seedAdmissions({ today, doctors, authorByDoctorId, patients, beds, draftRecord, receptionist, nurse }) {
+  const [cardiologist, paediatrician] = doctors;
+  const busy = new Set(draftRecord ? [String(draftRecord.patient)] : []);
+  const pickPatient = () => {
+    const p = [...patients].reverse().find((x) => !busy.has(String(x._id)));
+    busy.add(String(p._id));
+    return p;
+  };
+
+  // A finished visit for each inpatient: a completed appointment at a time no
+  // other seeded appointment uses, and its final record.
+  async function inpatientVisit(doctor, daysAgo, startTime, endTime, template) {
+    const author = authorByDoctorId[String(doctor._id)];
+    const date = addDays(today, -daysAgo);
+    const patient = pickPatient();
+    const appointment = await Appointment.create({
+      patient: patient._id,
+      doctor: doctor._id,
+      date,
+      startTime,
+      endTime,
+      reason: "Unwell, needs assessment",
+      status: APPOINTMENT_STATUSES.COMPLETED,
+      isActive: true,
+      createdBy: receptionist._id,
+    });
+    const record = await MedicalRecord.create({
+      ...INPATIENT_TEMPLATES[template],
+      status: RECORD_STATUSES.FINAL,
+      patient: patient._id,
+      doctor: doctor._id,
+      appointment: appointment._id,
+      visitDate: date,
+      finalizedAt: clinicTime(today, daysAgo, Number(startTime.slice(0, 2)) + 1),
+      addenda: [],
+      createdBy: author._id,
+    });
+    return { record, author };
+  }
+
+  const nextNo = async () => `ADM-${String(await Counter.next("admissionNo")).padStart(4, "0")}`;
+  const created = [];
+
+  // ADM-0001: discharged, with a transfer, ready to bill.
+  {
+    const { record, author } = await inpatientVisit(cardiologist, 4, "11:00", "11:30", "dengue");
+    const icu = stayIn(beds["I-01"], clinicTime(today, 4, 15), clinicTime(today, 3, 10));
+    const general = stayIn(beds["G-01"], clinicTime(today, 3, 10), clinicTime(today, 1, 11));
+    created.push(
+      await Admission.create({
+        admissionNo: await nextNo(),
+        patient: record.patient,
+        medicalRecord: record._id,
+        doctor: cardiologist._id,
+        wardType: "icu",
+        urgency: "urgent",
+        status: "discharged",
+        isActive: false,
+        holdsBed: false,
+        stays: [icu, general],
+        requestedBy: author._id,
+        requestedAt: clinicTime(today, 4, 12),
+        admittedBy: receptionist._id,
+        admittedAt: icu.from,
+        dischargeOrderedBy: author._id,
+        dischargeOrderedAt: clinicTime(today, 1, 9),
+        dischargedBy: nurse._id,
+        dischargedAt: general.to,
+      })
+    );
+  }
+
+  // ADM-0002: in a General Ward bed since yesterday.
+  {
+    const { record, author } = await inpatientVisit(cardiologist, 1, "12:30", "13:00", "pneumonia");
+    const stay = stayIn(beds["G-02"], clinicTime(today, 1, 16));
+    created.push(
+      await Admission.create({
+        admissionNo: await nextNo(),
+        patient: record.patient,
+        medicalRecord: record._id,
+        doctor: cardiologist._id,
+        wardType: "general",
+        status: "admitted",
+        isActive: true,
+        holdsBed: true,
+        currentStay: stay,
+        currentBed: stay.bed,
+        currentWard: stay.ward,
+        requestedBy: author._id,
+        requestedAt: clinicTime(today, 1, 13),
+        admittedBy: receptionist._id,
+        admittedAt: stay.from,
+      })
+    );
+  }
+
+  // ADM-0003: the doctor has said the child may go; the ward has not yet
+  // completed the discharge.
+  {
+    const { record, author } = await inpatientVisit(paediatrician, 2, "16:00", "16:20", "bronchiolitis");
+    const stay = stayIn(beds["P-01"], clinicTime(today, 2, 17));
+    created.push(
+      await Admission.create({
+        admissionNo: await nextNo(),
+        patient: record.patient,
+        medicalRecord: record._id,
+        doctor: paediatrician._id,
+        wardType: "paediatric",
+        status: "discharge_ordered",
+        isActive: true,
+        holdsBed: true,
+        currentStay: stay,
+        currentBed: stay.bed,
+        currentWard: stay.ward,
+        requestedBy: author._id,
+        requestedAt: clinicTime(today, 2, 16, 30),
+        admittedBy: receptionist._id,
+        admittedAt: stay.from,
+        dischargeOrderedBy: author._id,
+        dischargeOrderedAt: clinicTime(today, 1, 18),
+      })
+    );
+  }
+
+  // ADM-0004: requested from today's open consultation, waiting for a bed.
+  if (draftRecord) {
+    created.push(
+      await Admission.create({
+        admissionNo: await nextNo(),
+        patient: draftRecord.patient,
+        medicalRecord: draftRecord._id,
+        doctor: draftRecord.doctor,
+        wardType: "general",
+        urgency: "urgent",
+        status: "requested",
+        isActive: true,
+        holdsBed: false,
+        requestedBy: authorByDoctorId[String(draftRecord.doctor)]._id,
+        requestedAt: new Date(),
+      })
+    );
+  }
+
+  return created;
+}
+
 async function seed() {
   if (process.env.NODE_ENV === "production") {
     console.error("Refusing to seed in production.");
@@ -518,6 +755,9 @@ async function seed() {
     Dispensing.deleteMany({}),
     Invoice.deleteMany({}),
     Employee.deleteMany({}),
+    Ward.deleteMany({}),
+    Bed.deleteMany({}),
+    Admission.deleteMany({}),
   ]);
 
   // Builds the unique partial index before anything is inserted, so the
@@ -530,6 +770,10 @@ async function seed() {
   await Invoice.syncIndexes();
   // One employee per login.
   await Employee.syncIndexes();
+  // One patient per bed, one active admission per patient and per visit.
+  await Admission.syncIndexes();
+  await Bed.syncIndexes();
+  await Ward.syncIndexes();
 
   const users = await User.insertMany([
     ...ROLE_LIST.map((role) => ({
@@ -683,6 +927,23 @@ async function seed() {
     );
   }
 
+  // After invoices on purpose: the discharged admission's visit must stay
+  // unbilled, so the demo has a bill with bed nights waiting to be raised.
+  const { wards, beds } = await seedWards(departments);
+  const admissions = await seedAdmissions({
+    today,
+    doctors: [cardiologist, paediatrician],
+    authorByDoctorId: {
+      [String(cardiologist._id)]: doctorUser,
+      [String(paediatrician._id)]: secondDoctorUser,
+    },
+    patients,
+    beds,
+    draftRecord: records.find((r) => r.status === RECORD_STATUSES.DRAFT),
+    receptionist: users.find((u) => u.role === ROLES.RECEPTIONIST),
+    nurse: users.find((u) => u.role === ROLES.NURSE),
+  });
+
   console.log("\nSeeded users (fake data only):\n");
   console.log("  username      | password      | role");
   console.log("  --------------|---------------|-------------");
@@ -715,6 +976,10 @@ async function seed() {
   console.log(
     `  ${employees.length} employees (${employees[0].employeeId} to ${employees[employees.length - 1].employeeId}, ${linked} linked to a login)`
   );
+  console.log(
+    `  ${wards.length} wards, ${Object.keys(beds).length} beds (${Object.values(beds).filter((b) => b.outOfService).length} out of service)`
+  );
+  console.log(`  ${admissions.length} admissions (${admissions.map((a) => `${a.admissionNo} ${a.status}`).join(", ")})`);
   console.log("  audit log left untouched (append-only)\n");
 
   await mongoose.disconnect();

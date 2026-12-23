@@ -135,7 +135,17 @@ function lastClinicDates(n, date) {
   return dates;
 }
 
+// Whole clinic days from one instant to another: the number of Colombo
+// midnights crossed. 23:50 to 00:10 is one; 08:00 to 20:00 the same day is
+// zero. This is the bed-night census rule: a night belongs to the bed the
+// patient was in at midnight.
+function clinicMidnightsBetween(from, to) {
+  const day = (instant) => Date.parse(`${todayInClinic(instant)}T00:00:00Z`) / 86400000;
+  return Math.max(0, Math.round(day(to) - day(from)));
+}
+
 module.exports = {
+  clinicMidnightsBetween,
   todayInClinic,
   nowMinutesInClinic,
   toMinutes,

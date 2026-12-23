@@ -102,6 +102,22 @@ const MATRIX = [
   { method: "POST", path: "/employees", allow: ["admin"] },
   { method: "DELETE", path: `/employees/${NONE}`, allow: ["admin"] },
   { method: "GET", path: "/audit-logs", allow: ["admin"] },
+
+  // admissions: wards and beds are admin-managed reference data
+  { method: "GET", path: "/wards", allow: ["admin", "doctor", "nurse", "receptionist"] },
+  { method: "POST", path: "/wards", allow: ["admin"] },
+  { method: "GET", path: "/beds", allow: ["admin", "doctor", "nurse", "receptionist"] },
+  { method: "POST", path: "/beds", allow: ["admin"] },
+  { method: "GET", path: "/admissions", allow: ["admin", "doctor", "nurse", "receptionist"] },
+  { method: "GET", path: "/admissions/bed-board", allow: ["admin", "doctor", "nurse", "receptionist"] },
+  // the doctor requests; the receptionist assigns the bed; the nurse moves
+  // patients; the doctor orders discharge; ward or desk completes it
+  { method: "POST", path: "/admissions", allow: ["doctor"] },
+  { method: "PATCH", path: `/admissions/${NONE}/admit`, allow: ["receptionist"] },
+  { method: "PATCH", path: `/admissions/${NONE}/transfer`, allow: ["nurse"] },
+  { method: "PATCH", path: `/admissions/${NONE}/order-discharge`, allow: ["doctor"] },
+  { method: "PATCH", path: `/admissions/${NONE}/discharge`, allow: ["nurse", "receptionist"] },
+  { method: "PATCH", path: `/admissions/${NONE}/cancel`, allow: ["doctor", "receptionist"] },
 ];
 
 // --------------------------------------------------------------------------

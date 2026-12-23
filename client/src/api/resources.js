@@ -115,6 +115,24 @@ export const auditLogsApi = {
   list: (params) => client.get("/audit-logs", { params }).then((r) => r.data),
 };
 
+export const wardsApi = createResourceApi("/wards");
+export const bedsApi = createResourceApi("/beds");
+
+// Every step of an admission is its own endpoint, because each belongs to a
+// different role: the doctor requests, the desk admits, the ward transfers.
+export const admissionsApi = {
+  list: (params) => client.get("/admissions", { params }).then((r) => r.data),
+  get: (id) => client.get(`/admissions/${id}`).then((r) => r.data.data),
+  bedBoard: () => client.get("/admissions/bed-board").then((r) => r.data.data),
+  request: (body) => client.post("/admissions", body).then((r) => r.data.data),
+  admit: (id, bed) => client.patch(`/admissions/${id}/admit`, { bed }).then((r) => r.data.data),
+  transfer: (id, bed) => client.patch(`/admissions/${id}/transfer`, { bed }).then((r) => r.data.data),
+  orderDischarge: (id) => client.patch(`/admissions/${id}/order-discharge`).then((r) => r.data.data),
+  discharge: (id) => client.patch(`/admissions/${id}/discharge`).then((r) => r.data.data),
+  cancel: (id, cancelReason) =>
+    client.patch(`/admissions/${id}/cancel`, { cancelReason }).then((r) => r.data.data),
+};
+
 export const dashboardApi = {
   summary: () => client.get("/dashboard").then((r) => r.data.data),
   revenue7Days: () => client.get("/dashboard/revenue-7-days").then((r) => r.data.data),

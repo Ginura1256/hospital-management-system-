@@ -26,6 +26,7 @@ import { formatDate } from "../../utils/dates";
 import VitalsForm from "./VitalsForm";
 import PrescriptionLines from "./PrescriptionLines";
 import LabRequestSection from "./LabRequestSection";
+import AdmissionRequestSection from "./AdmissionRequestSection";
 
 const EMPTY = {
   chiefComplaint: "",
@@ -369,6 +370,14 @@ export default function ConsultationPage() {
                   recordId={record._id}
                   canOrder={isDoctor && !isFinal}
                 />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent>
+                {/* Same rule as tests: decided while the consultation is a
+                    draft, by the doctor; a nurse sees the status only. */}
+                <AdmissionRequestSection recordId={record._id} canRequest={isDoctor && !isFinal} />
               </CardContent>
             </Card>
 

@@ -100,6 +100,32 @@ const PERMISSIONS = Object.freeze({
     // there is no write endpoint: entries are created by the server itself.
     read: [ROLES.ADMIN],
   },
+  // Wards and beds are reference data: everyone involved in admissions reads
+  // them, only admin changes them.
+  wards: {
+    read: [ROLES.ADMIN, ROLES.DOCTOR, ROLES.NURSE, ROLES.RECEPTIONIST],
+    write: [ROLES.ADMIN],
+  },
+  beds: {
+    read: [ROLES.ADMIN, ROLES.DOCTOR, ROLES.NURSE, ROLES.RECEPTIONIST],
+    write: [ROLES.ADMIN],
+  },
+  admissions: {
+    // Admissions hold no clinical text, so the front desk may read them.
+    // Lab, pharmacy and accounts have no part in bed management; accounts sees
+    // the resulting charges on the invoice.
+    read: [ROLES.ADMIN, ROLES.DOCTOR, ROLES.NURSE, ROLES.RECEPTIONIST],
+    // Clinical decisions belong to the doctor; which bed, to the front desk;
+    // moving a patient between beds, to the ward.
+    request: [ROLES.DOCTOR],
+    admit: [ROLES.RECEPTIONIST],
+    transfer: [ROLES.NURSE],
+    orderDischarge: [ROLES.DOCTOR],
+    discharge: [ROLES.NURSE, ROLES.RECEPTIONIST],
+    // Withdrawing a request before a bed is given: the doctor who asked, or
+    // the desk (patient declined, went elsewhere).
+    cancel: [ROLES.DOCTOR, ROLES.RECEPTIONIST],
+  },
 });
 
 // Roles whose appointment access is limited to their own records.

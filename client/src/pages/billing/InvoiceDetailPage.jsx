@@ -35,7 +35,7 @@ import PaymentDialog from "./PaymentDialog";
 import DiscountDialog from "./DiscountDialog";
 import VoidDialog from "./VoidDialog";
 
-const TYPE_LABELS = { consultation: "Consultation", lab: "Laboratory", pharmacy: "Pharmacy" };
+const TYPE_LABELS = { consultation: "Consultation", lab: "Laboratory", pharmacy: "Pharmacy", admission: "Ward stay" };
 
 function Row({ label, value, bold = false }) {
   return (

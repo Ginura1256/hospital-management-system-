@@ -30,6 +30,10 @@ const AUDIT_ACTIONS = Object.freeze([
   "discount",
   "void",
   "export",
+  "admit",
+  "transfer",
+  "order_discharge",
+  "discharge",
   "access_denied",
 ]);
 
@@ -49,6 +53,9 @@ const AUDIT_ENTITIES = Object.freeze([
   "report",
   "audit_log",
   "dashboard",
+  "ward",
+  "bed",
+  "admission",
   // A denial on a path that maps to none of the above.
   "other",
 ]);
@@ -76,6 +83,9 @@ const PATH_ENTITIES = Object.freeze({
   reports: "report",
   "audit-logs": "audit_log",
   dashboard: "dashboard",
+  wards: "ward",
+  beds: "bed",
+  admissions: "admission",
   auth: "auth",
 });
 

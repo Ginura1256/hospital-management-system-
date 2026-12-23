@@ -38,6 +38,17 @@ export function linkForCard(key) {
     case "expiringSoon":
     case "expired":
       return "/pharmacy/medicines";
+    case "admissionsWaiting":
+      return "/admissions?status=requested";
+    case "dischargesPending":
+      return "/admissions?status=discharge_ordered";
+    case "myInpatients":
+      return "/admissions?status=admitted";
+    // Occupancy is best seen on the bed board itself.
+    case "bedsFree":
+    case "bedsOccupied":
+    case "inpatients":
+      return "/admissions";
     // labResults: a doctor has no results page; the dashboard queue below the
     // cards is where they are shown.
     default:

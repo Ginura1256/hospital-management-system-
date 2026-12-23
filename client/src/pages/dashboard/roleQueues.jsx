@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { Alert, Button, Chip, ListItem, ListItemButton, ListItemText, Stack } from "@mui/material";
 import WorkQueue, { useQueue } from "./WorkQueue";
+import BedDialog from "../admissions/BedDialog";
 import {
+  admissionsApi,
   appointmentsApi,
   auditLogsApi,
   invoicesApi,
@@ -432,21 +434,144 @@ function RefusedToday() {
   );
 }
 
+// ---------------------------------------------------------------- admissions
+
+// Receptionist: requests waiting for a bed, urgent first (the server sorts
+// that way), each with Admit, which opens the same bed picker as the page.
+function WaitingForBed() {
+  const queue = useQueue(async () => (await admissionsApi.list({ status: "requested", limit: 6 })).items);
+  const [admitting, setAdmitting] = useState(null);
+
+  return (
+    <>
+      <WorkQueue
+        title="Waiting for a bed"
+        subheader="Urgent first"
+        queue={queue}
+        emptyText="No admission requests waiting"
+        viewAllTo="/admissions?status=requested"
+      >
+        {(items) =>
+          items.map((a) => (
+            <ListItem
+              key={a._id}
+              divider
+              secondaryAction={
+                <Button size="small" variant="outlined" onClick={() => setAdmitting(a)}>
+                  Admit
+                </Button>
+              }
+            >
+              <ListItemText
+                primary={
+                  <Stack direction="row" spacing={1} alignItems="center" component="span">
+                    <span>{person(a.patient)}</span>
+                    {a.urgency === "urgent" && <Chip size="small" color="error" label="urgent" />}
+                  </Stack>
+                }
+                secondary={`${a.admissionNo} · ${a.doctor?.user?.name || ""}${a.wardType ? ` · ${label(a.wardType)} ward` : ""}`}
+              />
+            </ListItem>
+          ))
+        }
+      </WorkQueue>
+      <BedDialog
+        open={Boolean(admitting)}
+        mode="admit"
+        admission={admitting}
+        onClose={() => setAdmitting(null)}
+        onDone={() => {
+          setAdmitting(null);
+          queue.reload();
+        }}
+      />
+    </>
+  );
+}
+
+// Nurse: discharges a doctor has ordered, waiting for the ward to complete.
+function DischargesToComplete() {
+  const queue = useQueue(async () => (await admissionsApi.list({ status: "discharge_ordered", limit: 6 })).items);
+
+  return (
+    <WorkQueue
+      title="Discharges to complete"
+      subheader="Ordered by a doctor"
+      queue={queue}
+      emptyText="No discharges waiting"
+      viewAllTo="/admissions?status=discharge_ordered"
+    >
+      {(items, reload) => <DischargeRows items={items} reload={reload} />}
+    </WorkQueue>
+  );
+}
+
+function DischargeRows({ items, reload }) {
+  const action = useRowAction(reload);
+  return (
+    <>
+      <ActionError action={action} />
+      {items.map((a) => (
+        <ListItem
+          key={a._id}
+          divider
+          secondaryAction={
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={action.busyId === a._id}
+              onClick={() => action.run(a._id, () => admissionsApi.discharge(a._id))}
+            >
+              {action.busyId === a._id ? "…" : "Discharge"}
+            </Button>
+          }
+        >
+          <ListItemText
+            primary={person(a.patient)}
+            secondary={`${a.currentWard?.name || ""} ${a.currentBed?.label || ""} · ${a.admissionNo}`}
+          />
+        </ListItem>
+      ))}
+    </>
+  );
+}
+
+// Doctor: own patients in a bed (the "mine" filter uses the doctor's profile).
+function MyInpatients() {
+  const queue = useQueue(async () => {
+    const res = await admissionsApi.list({ mine: "true", limit: 50 });
+    return res.items.filter((a) => a.status === "admitted" || a.status === "discharge_ordered").slice(0, 6);
+  });
+
+  return (
+    <WorkQueue title="My inpatients" queue={queue} emptyText="None of your patients are admitted" viewAllTo="/admissions?status=admitted">
+      {(items) =>
+        items.map((a) => (
+          <ListItemButton key={a._id} divider component={RouterLink} to="/admissions?status=admitted">
+            <ListItemText primary={person(a.patient)} secondary={`${a.currentWard?.name || ""} ${a.currentBed?.label || ""} · ${a.admissionNo}`} />
+            {a.status === "discharge_ordered" && <Chip size="small" variant="outlined" label="leaving" />}
+          </ListItemButton>
+        ))
+      }
+    </WorkQueue>
+  );
+}
+
 // ------------------------------------------------------------------ the table
 
 // Which queues each role sees, and the endpoints behind them:
 //   admin        /pharmacy/alerts, /audit-logs
-//   doctor       /appointments, /lab-requests
-//   nurse        /appointments
-//   receptionist /appointments (+ status change), /invoices
+//   doctor       /appointments, /lab-requests, /admissions?mine
+//   nurse        /appointments, /admissions (+ discharge)
+//   receptionist /appointments (+ status change), /invoices, /admissions (+ admit)
 //   lab          /lab-requests (+ collect)
 //   pharmacist   /pharmacy/prescriptions, /pharmacy/alerts
 //   accountant   /invoices, /reports/revenue
 export const QUEUES = {
   admin: [StockAlerts, RefusedToday],
-  doctor: [MyPatientsToday, ResultsBack],
-  nurse: [WaitingForVitals, () => <TodaySchedule canCheckIn={false} />],
-  receptionist: [() => <TodaySchedule canCheckIn />, () => <OpenInvoices largestFirst={false} />],
+  doctor: [MyPatientsToday, ResultsBack, MyInpatients],
+  nurse: [WaitingForVitals, DischargesToComplete, () => <TodaySchedule canCheckIn={false} />],
+  receptionist: [() => <TodaySchedule canCheckIn />, WaitingForBed, () => <OpenInvoices largestFirst={false} />],
   lab: [LabNext, LabAwaitingResult],
   pharmacist: [PharmacyWaiting, StockAlerts],
   accountant: [() => <OpenInvoices largestFirst />, TodaysPayments],

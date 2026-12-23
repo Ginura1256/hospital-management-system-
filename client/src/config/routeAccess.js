@@ -30,6 +30,9 @@ export const ROUTE_ROLES = {
   departments: P.departments.write,
   staff: P.employees.read,
   audit: P.auditLogs.read,
+  admissions: P.admissions.read,
+  // Managing wards and beds is admin's; everyone else sees them on the board.
+  wards: P.wards.write,
 };
 
 // Most specific first: /patients/new must match before /patients.
@@ -51,6 +54,8 @@ const PATHS = [
   [/^\/departments\/?$/, ROUTE_ROLES.departments],
   [/^\/staff\/?$/, ROUTE_ROLES.staff],
   [/^\/audit\/?$/, ROUTE_ROLES.audit],
+  [/^\/admissions\/?$/, ROUTE_ROLES.admissions],
+  [/^\/wards\/?$/, ROUTE_ROLES.wards],
 ];
 
 // True if this role may open this path. An unknown path is false, so the

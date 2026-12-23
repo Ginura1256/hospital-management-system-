@@ -22,6 +22,8 @@ import InvoiceDetailPage from "./pages/billing/InvoiceDetailPage";
 import ReportsPage from "./pages/reports/ReportsPage";
 import StaffPage from "./pages/staff/StaffPage";
 import AuditLogPage from "./pages/audit/AuditLogPage";
+import AdmissionsPage from "./pages/admissions/AdmissionsPage";
+import WardsPage from "./pages/wards/WardsPage";
 import { ROUTE_ROLES as R } from "./config/routeAccess";
 
 // Route guards come from config/routeAccess.js, the same table the login page
@@ -40,6 +42,8 @@ const READS_REPORTS = R.reports;
 const WRITES_DEPARTMENTS = R.departments;
 const READS_STAFF = R.staff;
 const READS_AUDIT = R.audit;
+const READS_ADMISSIONS = R.admissions;
+const MANAGES_WARDS = R.wards;
 
 export default function App() {
   return (
@@ -107,6 +111,14 @@ export default function App() {
 
               <Route element={<ProtectedRoute roles={READS_AUDIT} />}>
                 <Route path="/audit" element={<AuditLogPage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute roles={READS_ADMISSIONS} />}>
+                <Route path="/admissions" element={<AdmissionsPage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute roles={MANAGES_WARDS} />}>
+                <Route path="/wards" element={<WardsPage />} />
               </Route>
 
               <Route path="*" element={<NotFound />} />

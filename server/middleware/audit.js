@@ -4,7 +4,7 @@ const { AUDIT_OUTCOMES } = require("../constants/audit");
 // Identifiers safe to copy from a response into a summary. Each one is a
 // generated reference number or a catalogue code, never a name, a note or any
 // clinical value. Everything else in the response is ignored.
-const SAFE_LABELS = ["patientId", "invoiceNo", "employeeId", "code", "receiptNo", "status"];
+const SAFE_LABELS = ["patientId", "invoiceNo", "employeeId", "code", "receiptNo", "status", "admissionNo"];
 
 function pickRefs(body) {
   const data = body?.data;

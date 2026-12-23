@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Invoice = require("../models/Invoice");
 const MedicalRecord = require("../models/MedicalRecord");
+const Admission = require("../models/Admission");
 const Counter = require("../models/Counter");
 const { RECORD_STATUSES } = require("../constants/medicalRecord");
 const {
@@ -84,6 +85,16 @@ async function create({ medicalRecord }, user) {
   // Billing a draft would charge for a visit the doctor has not finished.
   if (record.status !== RECORD_STATUSES.FINAL) {
     throw ApiError.badRequest("An invoice can only be raised for a finalized visit");
+  }
+
+  // Bed charges are billed at discharge. Invoicing an admitted patient's
+  // visit now would let it be paid and closed before the bed nights exist,
+  // and a closed invoice cannot take them afterwards.
+  const active = await Admission.findOne({ medicalRecord: record._id, isActive: true }).select("admissionNo status");
+  if (active) {
+    throw ApiError.badRequest(
+      `This patient is still admitted (${active.admissionNo}, ${active.status.replace("_", " ")}). Bill the visit after discharge.`
+    );
   }
 
   const lineItems = await buildLines(record);
@@ -324,11 +335,16 @@ async function getById(id) {
 // Final records that do not have an invoice yet: what the "create invoice"
 // picker offers. Returns billing-safe fields only.
 async function billableVisits() {
-  const invoiced = await Invoice.find().distinct("medicalRecord");
+  const [invoiced, admitted] = await Promise.all([
+    Invoice.find().distinct("medicalRecord"),
+    // Visits whose patient is still in (or waiting for) a bed: billed at
+    // discharge, so not offered yet.
+    Admission.find({ isActive: true }).distinct("medicalRecord"),
+  ]);
 
   const records = await MedicalRecord.find({
     status: RECORD_STATUSES.FINAL,
-    _id: { $nin: invoiced },
+    _id: { $nin: [...invoiced, ...admitted] },
   })
     .select("patient doctor visitDate")
     .populate([

@@ -69,6 +69,23 @@ export const PERMISSIONS = {
   auditLogs: {
     read: ["admin"],
   },
+  wards: {
+    read: ["admin", "doctor", "nurse", "receptionist"],
+    write: ["admin"],
+  },
+  beds: {
+    read: ["admin", "doctor", "nurse", "receptionist"],
+    write: ["admin"],
+  },
+  admissions: {
+    read: ["admin", "doctor", "nurse", "receptionist"],
+    request: ["doctor"],
+    admit: ["receptionist"],
+    transfer: ["nurse"],
+    orderDischarge: ["doctor"],
+    discharge: ["nurse", "receptionist"],
+    cancel: ["doctor", "receptionist"],
+  },
 };
 
 // The reports a role may open, in the order the tabs show them.

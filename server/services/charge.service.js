@@ -1,5 +1,8 @@
 const LabRequest = require("../models/LabRequest");
 const Dispensing = require("../models/Dispensing");
+const Admission = require("../models/Admission");
+const { ADMISSION_STATUSES } = require("../constants/admission");
+const { nightsByStay } = require("./admission.service");
 const { LAB_STATUSES } = require("../constants/lab");
 const { SOURCE_TYPES, BILLING_LIMITS } = require("../constants/billing");
 const { toCents } = require("../utils/money");
@@ -91,6 +94,37 @@ async function pharmacyLines(recordId) {
   });
 }
 
+// Bed nights, one line per closed stay, only once the patient has been
+// discharged: an open stay has no end and so no number of nights yet. The
+// invoice service refuses to bill a visit while its admission is active, so
+// a discharged admission is the only kind that can reach here.
+async function admissionLines(recordId) {
+  const admissions = await Admission.find({
+    medicalRecord: recordId,
+    status: ADMISSION_STATUSES.DISCHARGED,
+  }).lean();
+
+  const lines = [];
+  for (const admission of admissions) {
+    for (const { stay, nights } of nightsByStay(admission)) {
+      // A stay with no midnight in it (a morning transfer) is free; there is
+      // nothing to list.
+      if (nights === 0) continue;
+      const unitPrice = toCents(stay.ratePerNight);
+      lines.push({
+        type: "admission",
+        description: `${stay.wardName}, bed ${stay.bedLabel} (${nights} night${nights === 1 ? "" : "s"})`,
+        quantity: nights,
+        unitPrice,
+        amount: unitPrice * nights,
+        sourceType: SOURCE_TYPES.ADMISSION_STAY,
+        sourceId: stay._id,
+      });
+    }
+  }
+  return lines;
+}
+
 // A charge is identified by its pair, not by its id alone: two collections
 // could in principle hand back the same ObjectId.
 function sourceKey(line) {
@@ -105,9 +139,13 @@ function sourceKey(line) {
  *                     passes an empty set; sync passes what is already billed.
  */
 async function buildLines(record, existingKeys = new Set()) {
-  const [lab, pharmacy] = await Promise.all([labLines(record._id), pharmacyLines(record._id)]);
+  const [lab, pharmacy, admission] = await Promise.all([
+    labLines(record._id),
+    pharmacyLines(record._id),
+    admissionLines(record._id),
+  ]);
 
-  const all = [consultationLine(record), ...lab, ...pharmacy];
+  const all = [consultationLine(record), ...lab, ...pharmacy, ...admission];
   const fresh = all.filter((line) => !existingKeys.has(sourceKey(line)));
 
   if (fresh.length > BILLING_LIMITS.MAX_LINE_ITEMS) {

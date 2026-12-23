@@ -9,6 +9,10 @@ const { LAB_STATUSES } = require("../constants/lab");
 const { RECORD_STATUSES } = require("../constants/medicalRecord");
 const { INVOICE_STATUSES } = require("../constants/billing");
 const medicineService = require("./medicine.service");
+const Admission = require("../models/Admission");
+const Ward = require("../models/Ward");
+const Bed = require("../models/Bed");
+const { ADMISSION_STATUSES } = require("../constants/admission");
 const { doctorProfileFor } = require("./appointment.service");
 const {
   todayInClinic,
@@ -62,12 +66,26 @@ async function countToday(date, extra = {}) {
 // count the same thing for different roles share a key.
 const card = (key, label, value, extra = {}) => ({ key, label, value, ...extra });
 
+// Beds in use across active wards. Occupancy comes from the admissions that
+// hold a bed, never from a flag on the bed, so it cannot drift.
+async function bedCounts() {
+  const activeWards = await Ward.find({ active: true }).distinct("_id");
+  const [total, outOfService, occupied] = await Promise.all([
+    Bed.countDocuments({ active: true, ward: { $in: activeWards } }),
+    Bed.countDocuments({ active: true, outOfService: true, ward: { $in: activeWards } }),
+    Admission.countDocuments({ holdsBed: true }),
+  ]);
+  return { total, occupied, free: Math.max(0, total - occupied - outOfService) };
+}
+
+const countAdmissions = (status, extra = {}) => Admission.countDocuments({ status, ...extra });
+
 // One builder per role. Each returns only that role's cards.
 const BUILDERS = {
   async [ROLES.ADMIN](_user, date) {
     const day = clinicDayRange(date);
 
-    const [patients, appointments, revenue, outstanding, pendingLabs, alerts] = await Promise.all([
+    const [patients, appointments, revenue, outstanding, pendingLabs, alerts, beds] = await Promise.all([
       Patient.countDocuments({ active: true }),
       countToday(date),
       revenueBetween(day.start, day.end),
@@ -76,11 +94,13 @@ const BUILDERS = {
         status: { $in: [LAB_STATUSES.REQUESTED, LAB_STATUSES.SAMPLE_COLLECTED] },
       }),
       medicineService.alertCounts(),
+      bedCounts(),
     ]);
 
     return [
       card("totalPatients", "Total patients", patients),
       card("appointmentsToday", "Today's appointments", appointments),
+      card("bedsOccupied", "Beds occupied", beds.occupied, { hint: `of ${beds.total} beds` }),
       card("revenueToday", "Revenue today", revenue.total, { money: true }),
       card("outstandingBalance", "Outstanding balance", outstanding.total, {
         money: true,
@@ -102,30 +122,36 @@ const BUILDERS = {
       return [card("myAppointmentsToday", "My appointments today", 0), card("labResults", "Lab results to review", 0)];
     }
 
-    const [appointments, results] = await Promise.all([
+    const [appointments, results, inpatients] = await Promise.all([
       countToday(date, { doctor: profile._id }),
       LabRequest.countDocuments({ doctor: profile._id, status: LAB_STATUSES.RESULTED }),
+      Admission.countDocuments({ doctor: profile._id, holdsBed: true }),
     ]);
 
     return [
       card("myAppointmentsToday", "My appointments today", appointments),
       card("labResults", "Lab results to review", results),
+      card("myInpatients", "My inpatients", inpatients),
     ];
   },
 
   async [ROLES.RECEPTIONIST](_user, date) {
-    const [appointments, waiting, unpaid] = await Promise.all([
+    const [appointments, waiting, unpaid, awaitingBed, beds] = await Promise.all([
       countToday(date),
       countToday(date, { status: APPOINTMENT_STATUSES.CHECKED_IN }),
       Invoice.countDocuments({
         status: { $in: [INVOICE_STATUSES.UNPAID, INVOICE_STATUSES.PARTIAL] },
       }),
+      countAdmissions(ADMISSION_STATUSES.REQUESTED),
+      bedCounts(),
     ]);
 
     return [
       card("appointmentsToday", "Today's appointments", appointments),
       card("checkedIn", "Waiting (checked in)", waiting),
       card("openInvoices", "Unpaid invoices", unpaid),
+      card("admissionsWaiting", "Waiting for a bed", awaitingBed, { hint: "admission requests" }),
+      card("bedsFree", "Beds free", beds.free, { hint: `of ${beds.total} beds` }),
     ];
   },
 
@@ -183,12 +209,19 @@ const BUILDERS = {
   },
 
   async [ROLES.NURSE](_user, date) {
-    const [appointments, checkedIn] = await Promise.all([
+    const [appointments, checkedIn, inpatients, discharges] = await Promise.all([
       countToday(date),
       countToday(date, { status: APPOINTMENT_STATUSES.CHECKED_IN }),
+      Admission.countDocuments({ holdsBed: true }),
+      countAdmissions(ADMISSION_STATUSES.DISCHARGE_ORDERED),
     ]);
 
-    return [card("appointmentsToday", "Today's appointments", appointments), card("checkedIn", "Checked-in patients", checkedIn)];
+    return [
+      card("appointmentsToday", "Today's appointments", appointments),
+      card("checkedIn", "Checked-in patients", checkedIn),
+      card("inpatients", "Inpatients", inpatients),
+      card("dischargesPending", "Discharges to complete", discharges, { hint: "ordered by a doctor" }),
+    ];
   },
 };
 

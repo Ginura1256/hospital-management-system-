@@ -10,7 +10,7 @@ const INVOICE_STATUSES = Object.freeze({
 const INVOICE_STATUS_LIST = Object.freeze(Object.values(INVOICE_STATUSES));
 
 // What a line item is for. Mirrors the three places a charge can come from.
-const LINE_TYPES = Object.freeze(["consultation", "lab", "pharmacy"]);
+const LINE_TYPES = Object.freeze(["consultation", "lab", "pharmacy", "admission"]);
 
 // Which collection a line item was derived from. Paired with sourceId, this is
 // what makes a charge identifiable and therefore un-addable twice.
@@ -18,6 +18,9 @@ const SOURCE_TYPES = Object.freeze({
   APPOINTMENT: "appointment",
   LAB_REQUEST: "labRequest",
   DISPENSING: "dispensing",
+  // One closed stay in one bed: a transfer produces two charges, each at the
+  // rate of the ward the patient was in.
+  ADMISSION_STAY: "admissionStay",
 });
 
 const SOURCE_TYPE_LIST = Object.freeze(Object.values(SOURCE_TYPES));
