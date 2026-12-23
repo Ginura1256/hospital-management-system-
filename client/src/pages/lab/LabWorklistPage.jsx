@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Alert, Button, Chip, Divider, Snackbar, Stack, Tab, Tabs } from "@mui/material";
+import { Button, Chip, Divider, Snackbar, Stack, Tab, Tabs } from "@mui/material";
 import PageHeader from "../../components/PageHeader";
 import DataTable from "../../components/DataTable";
+import ErrorState from "../../components/ErrorState";
 import LabStatusChip, { FlagChip } from "../../components/LabStatusChip";
 import useResourceList from "../../hooks/useResourceList";
 import { labRequestsApi } from "../../api/resources";
@@ -159,10 +160,17 @@ export default function LabWorklistPage() {
         </Tabs>
         <Divider />
 
-        {(list.error || error) && <Alert severity="error">{list.error || error}</Alert>}
+        <ErrorState
+          message={list.error || error}
+          onRetry={list.error ? list.reload : undefined}
+          sx={{ mb: 0 }}
+        />
 
         <DataTable
+          emptyTitle="Nothing on this list"
+          emptyMessage="No lab requests are in this state right now."
           rows={list.rows}
+          error={list.error}
           columns={columns}
           loading={list.loading}
           rowCount={list.rowCount}

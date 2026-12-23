@@ -1,16 +1,10 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  Alert,
-  Button,
-  MenuItem,
-  Paper,
-  Stack,
-  TextField,
-} from "@mui/material";
+import { Button, MenuItem, Paper, Stack, TextField } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import PageHeader from "../../components/PageHeader";
 import DataTable from "../../components/DataTable";
+import ErrorState from "../../components/ErrorState";
 import useResourceList from "../../hooks/useResourceList";
 import { useAuth } from "../../auth/AuthContext";
 import { can } from "../../config/permissions";
@@ -166,14 +160,17 @@ export default function BillingPage() {
         </Stack>
       </Paper>
 
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
-      )}
+      <ErrorState message={error} onRetry={reload} />
 
       <DataTable
+        emptyTitle="No invoices"
+        emptyMessage={
+          Object.keys(extraParams).length
+            ? "No invoice matches these filters."
+            : "Invoices appear here once a finished visit is billed."
+        }
         rows={rows}
+        error={error}
         columns={columns}
         loading={loading}
         rowCount={rowCount}

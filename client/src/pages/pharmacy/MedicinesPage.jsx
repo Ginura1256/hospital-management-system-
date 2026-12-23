@@ -4,6 +4,7 @@ import AddIcon from "@mui/icons-material/Add";
 import SearchIcon from "@mui/icons-material/Search";
 import PageHeader from "../../components/PageHeader";
 import DataTable from "../../components/DataTable";
+import ErrorState from "../../components/ErrorState";
 import useResourceList from "../../hooks/useResourceList";
 import useDebounce from "../../hooks/useDebounce";
 import { medicinesApi, pharmacyApi } from "../../api/resources";
@@ -143,10 +144,13 @@ export default function MedicinesPage() {
           }}
         />
 
-        {list.error && <Alert severity="error">{list.error}</Alert>}
+        <ErrorState message={list.error} onRetry={list.reload} sx={{ mb: 0 }} />
 
         <DataTable
+          emptyTitle="No medicines"
+          emptyMessage="Nothing in stock matches this search."
           rows={list.rows}
+          error={list.error}
           columns={columns}
           loading={list.loading}
           rowCount={list.rowCount}

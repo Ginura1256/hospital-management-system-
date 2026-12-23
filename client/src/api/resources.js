@@ -91,6 +91,30 @@ export const invoicesApi = {
     `${client.defaults.baseURL}/invoices/${id}/payments/${paymentId}/pdf`,
 };
 
+// One list-shaped API per report, so a report table can use the same paging
+// hook as every other table. The CSV is a link, like the PDFs: the browser
+// downloads it with the session cookie and no blob handling is needed.
+function reportApi(type) {
+  return {
+    list: (params) => client.get(`/reports/${type}`, { params }).then((r) => r.data),
+    csvUrl: (from, to) =>
+      `${client.defaults.baseURL}/reports/${type}?${new URLSearchParams({ from, to, format: "csv" })}`,
+  };
+}
+
+export const reportsApi = {
+  patients: reportApi("patients"),
+  appointments: reportApi("appointments"),
+  revenue: reportApi("revenue"),
+};
+
+export const employeesApi = createResourceApi("/employees");
+
+// List only. The audit log has no other endpoint, by design.
+export const auditLogsApi = {
+  list: (params) => client.get("/audit-logs", { params }).then((r) => r.data),
+};
+
 export const dashboardApi = {
   summary: () => client.get("/dashboard").then((r) => r.data.data),
   revenue7Days: () => client.get("/dashboard/revenue-7-days").then((r) => r.data.data),

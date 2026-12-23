@@ -13,14 +13,23 @@ import {
 } from "@mui/material";
 import LocalHospitalIcon from "@mui/icons-material/LocalHospital";
 import { useAuth } from "../auth/AuthContext";
-import { apiMessage } from "../api/client";
+import { apiMessage, safeNextPath } from "../api/client";
 
 export default function Login() {
   const { user, loading, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
+  // Where to go after signing in. Two sources: router state when a guarded
+  // route sent us here, or ?next= when an expired session did (that redirect
+  // is a full page load, which loses router state). Both are checked.
+  const params = new URLSearchParams(location.search);
+  const expired = params.get("expired") === "1";
+  const destination =
+    safeNextPath(location.state?.from?.pathname) || safeNextPath(params.get("next")) || "/dashboard";
+
   const [form, setForm] = useState({ username: "", password: "" });
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -33,20 +42,35 @@ export default function Login() {
   }
 
   if (user) {
-    return <Navigate to={location.state?.from?.pathname || "/dashboard"} replace />;
+    return <Navigate to={destination} replace />;
   }
 
-  const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+    // Clear a field's message as soon as the user starts fixing it.
+    if (fieldErrors[e.target.name]) setFieldErrors({ ...fieldErrors, [e.target.name]: "" });
+  };
+
+  const validate = () => {
+    const next = {};
+    if (!form.username.trim()) next.username = "Enter your username";
+    if (!form.password) next.password = "Enter your password";
+    setFieldErrors(next);
+    return Object.keys(next).length === 0;
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    if (!validate()) return;
+
     setSubmitting(true);
     try {
       await login(form.username.trim(), form.password);
-      navigate(location.state?.from?.pathname || "/dashboard", { replace: true });
+      navigate(destination, { replace: true });
     } catch (err) {
-      setError(apiMessage(err, "Login failed"));
+      // 429 from the rate limiter carries its own sentence; so does 401.
+      setError(apiMessage(err, "Sign-in failed"));
     } finally {
       setSubmitting(false);
     }
@@ -64,13 +88,22 @@ export default function Login() {
             </Typography>
           </Stack>
 
+          {expired && !error && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              Your session has ended. Sign in again to continue where you left off.
+            </Alert>
+          )}
+
           {error && (
             <Alert severity="error" sx={{ mb: 2 }}>
               {error}
             </Alert>
           )}
 
-          <form onSubmit={handleSubmit}>
+          {/* noValidate: the browser's own "fill out this field" bubbles are
+              replaced by messages under each field, the same as every other
+              form in the app. */}
+          <form onSubmit={handleSubmit} noValidate>
             <Stack spacing={2}>
               <TextField
                 name="username"
@@ -81,6 +114,9 @@ export default function Login() {
                 autoFocus
                 required
                 fullWidth
+                error={Boolean(fieldErrors.username)}
+                helperText={fieldErrors.username}
+                inputProps={{ maxLength: 40 }}
               />
               <TextField
                 name="password"
@@ -91,6 +127,9 @@ export default function Login() {
                 autoComplete="current-password"
                 required
                 fullWidth
+                error={Boolean(fieldErrors.password)}
+                helperText={fieldErrors.password}
+                inputProps={{ maxLength: 128 }}
               />
               <Button
                 type="submit"

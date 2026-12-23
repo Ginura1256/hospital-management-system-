@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -19,6 +18,8 @@ import {
   Typography,
 } from "@mui/material";
 import PageHeader from "../../components/PageHeader";
+import ErrorState from "../../components/ErrorState";
+import EmptyState from "../../components/EmptyState";
 import { pharmacyApi } from "../../api/resources";
 import { apiMessage } from "../../api/client";
 import { formatDate } from "../../utils/dates";
@@ -34,6 +35,9 @@ export default function PrescriptionQueuePage() {
 
   const load = useCallback(() => {
     setLoading(true);
+    // Cleared on every load, or a failure would stay on screen after a retry
+    // that worked.
+    setError("");
     pharmacyApi
       .queue({ limit: 25 })
       .then((res) => {
@@ -62,13 +66,16 @@ export default function PrescriptionQueuePage() {
       />
 
       <Stack spacing={2}>
-        {error && <Alert severity="error">{error}</Alert>}
+        <ErrorState message={error} onRetry={load} sx={{ mb: 0 }} />
 
-        {!items.length && (
-          <Paper variant="outlined" sx={{ p: 6, textAlign: "center" }}>
-            <Typography color="text.secondary">
-              Nothing waiting. Every prescription has been dispensed.
-            </Typography>
+        {/* Only when the load worked. After a failure, "everything has been
+            dispensed" would be a claim nobody has checked. */}
+        {!error && !items.length && (
+          <Paper variant="outlined">
+            <EmptyState
+              title="Nothing waiting"
+              message="Every prescription from a finished consultation has been dispensed."
+            />
           </Paper>
         )}
 

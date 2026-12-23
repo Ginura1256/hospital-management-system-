@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Alert, Button, IconButton, Stack, Tooltip } from "@mui/material";
+import { Button, IconButton, Stack, Tooltip } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import PageHeader from "../../components/PageHeader";
 import DataTable from "../../components/DataTable";
+import ErrorState from "../../components/ErrorState";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import DepartmentDialog from "./DepartmentDialog";
 import useResourceList from "../../hooks/useResourceList";
@@ -90,10 +91,17 @@ export default function DepartmentsPage() {
       />
 
       <Stack spacing={2}>
-        {(list.error || actionError) && <Alert severity="error">{list.error || actionError}</Alert>}
+        <ErrorState
+          message={list.error || actionError}
+          onRetry={list.error ? list.reload : undefined}
+          sx={{ mb: 0 }}
+        />
 
         <DataTable
+          emptyTitle="No departments"
+          emptyMessage={mayWrite ? "Add the first one with Add Department." : undefined}
           rows={list.rows}
+          error={list.error}
           columns={columns}
           loading={list.loading}
           rowCount={list.rowCount}

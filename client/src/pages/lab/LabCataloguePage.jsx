@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Alert, Button, Chip, InputAdornment, Stack, TextField } from "@mui/material";
+import { Button, Chip, InputAdornment, Stack, TextField } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import SearchIcon from "@mui/icons-material/Search";
 import PageHeader from "../../components/PageHeader";
 import DataTable from "../../components/DataTable";
+import ErrorState from "../../components/ErrorState";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import useResourceList from "../../hooks/useResourceList";
 import useDebounce from "../../hooks/useDebounce";
@@ -150,10 +151,17 @@ export default function LabCataloguePage() {
           }}
         />
 
-        {(list.error || error) && <Alert severity="error">{list.error || error}</Alert>}
+        <ErrorState
+          message={list.error || error}
+          onRetry={list.error ? list.reload : undefined}
+          sx={{ mb: 0 }}
+        />
 
         <DataTable
+          emptyTitle="No lab tests"
+          emptyMessage="The test catalogue is empty or nothing matches the search."
           rows={list.rows}
+          error={list.error}
           columns={columns}
           loading={list.loading}
           rowCount={list.rowCount}

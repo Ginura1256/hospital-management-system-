@@ -25,8 +25,11 @@ function cookieOptions(maxAge) {
   return {
     httpOnly: true,
     secure: isProd,
-    // Netlify proxies /api to Render, so the browser sees a same-origin request.
-    sameSite: isProd ? "none" : "lax",
+    // Netlify proxies /api to Render, so the browser only ever talks to one
+    // origin and the cookie never needs to travel cross-site. "lax" keeps it
+    // off requests started by other sites; "none" would attach it to them,
+    // which is what cross-site request forgery relies on.
+    sameSite: "lax",
     ...(maxAge && { maxAge }),
     path: "/",
   };

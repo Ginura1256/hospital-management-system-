@@ -2,6 +2,7 @@ const { param } = require("express-validator");
 const { createCrudRouter } = require("./crudRouter");
 const authorize = require("../middleware/authorize");
 const validate = require("../middleware/validate");
+const audit = require("../middleware/audit");
 const { PERMISSIONS } = require("../constants/permissions");
 const service = require("../services/medicine.service");
 const validators = require("../validators/pharmacy.validator");
@@ -18,6 +19,7 @@ const { router } = createCrudRouter({
 // quantity change is always an explicit, auditable act.
 router.patch(
   "/:id/restock",
+  audit("restock", "medicine", { summary: () => "Restocked a medicine" }),
   authorize(...PERMISSIONS.medicines.write),
   param("id").isMongoId().withMessage("Invalid id"),
   validators.restock,

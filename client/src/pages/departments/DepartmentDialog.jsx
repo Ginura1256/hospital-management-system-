@@ -11,7 +11,7 @@ import {
   TextField,
 } from "@mui/material";
 import { departmentsApi } from "../../api/resources";
-import { apiMessage } from "../../api/client";
+import { apiMessage, applyServerErrors } from "../../api/client";
 
 export default function DepartmentDialog({ open, department, onClose, onSaved }) {
   const isEdit = Boolean(department);
@@ -22,6 +22,8 @@ export default function DepartmentDialog({ open, department, onClose, onSaved })
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
+    setError: setFieldError,
+    getValues,
   } = useForm({ defaultValues: { name: "", description: "" } });
 
   useEffect(() => {
@@ -38,7 +40,9 @@ export default function DepartmentDialog({ open, department, onClose, onSaved })
       else await departmentsApi.create(values);
       onSaved();
     } catch (err) {
-      setError(apiMessage(err, "Could not save department"));
+      if (!applyServerErrors(err, setFieldError, Object.keys(getValues()))) {
+        setError(apiMessage(err, "Could not save department"));
+      }
     }
   };
 

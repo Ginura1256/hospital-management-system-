@@ -1,4 +1,8 @@
 require("dotenv").config();
+// Before anything else: a misconfigured deploy should stop here with a clear
+// message, not boot and then fail every request.
+require("./config/env").assertEnv();
+
 const express = require("express");
 const helmet = require("helmet");
 const cors = require("cors");

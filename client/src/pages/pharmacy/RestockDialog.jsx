@@ -12,7 +12,7 @@ import {
   Typography,
 } from "@mui/material";
 import { medicinesApi } from "../../api/resources";
-import { apiMessage } from "../../api/client";
+import { apiMessage, applyServerErrors } from "../../api/client";
 
 export default function RestockDialog({ open, medicine, onClose, onSaved }) {
   const [error, setError] = useState("");
@@ -23,6 +23,8 @@ export default function RestockDialog({ open, medicine, onClose, onSaved }) {
     reset,
     watch,
     formState: { errors, isSubmitting },
+    setError: setFieldError,
+    getValues,
   } = useForm({ defaultValues: { quantity: "", batchNo: "", expiryDate: "" } });
 
   useEffect(() => {
@@ -45,7 +47,9 @@ export default function RestockDialog({ open, medicine, onClose, onSaved }) {
       });
       onSaved();
     } catch (err) {
-      setError(apiMessage(err, "Could not restock"));
+      if (!applyServerErrors(err, setFieldError, Object.keys(getValues()))) {
+        setError(apiMessage(err, "Could not restock"));
+      }
     }
   };
 

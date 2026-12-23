@@ -83,6 +83,23 @@ const PERMISSIONS = Object.freeze({
     // The revenue series is money, and only two roles see money.
     revenue: [ROLES.ADMIN, ROLES.ACCOUNTANT],
   },
+  reports: {
+    // One list per report, because the three are about different things:
+    // the front desk reports on who came in, accounts reports on money.
+    patients: [ROLES.ADMIN, ROLES.RECEPTIONIST],
+    appointments: [ROLES.ADMIN, ROLES.RECEPTIONIST],
+    revenue: [ROLES.ADMIN, ROLES.ACCOUNTANT],
+  },
+  employees: {
+    // HR data: names, phone numbers, job titles. Admin only, both ways.
+    read: [ROLES.ADMIN],
+    write: [ROLES.ADMIN],
+  },
+  auditLogs: {
+    // Read only, for everyone including admin. There is no write list because
+    // there is no write endpoint: entries are created by the server itself.
+    read: [ROLES.ADMIN],
+  },
 });
 
 // Roles whose appointment access is limited to their own records.

@@ -12,7 +12,7 @@ import {
   TextField,
 } from "@mui/material";
 import { labTestsApi } from "../../api/resources";
-import { apiMessage } from "../../api/client";
+import { apiMessage, applyServerErrors } from "../../api/client";
 
 const SAMPLE_TYPES = ["blood", "urine", "stool", "swab", "sputum", "tissue", "other"];
 
@@ -27,6 +27,8 @@ export default function LabTestDialog({ open, test, onClose, onSaved }) {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
+    setError: setFieldError,
+    getValues,
   } = useForm({ defaultValues: EMPTY });
 
   useEffect(() => {
@@ -53,7 +55,9 @@ export default function LabTestDialog({ open, test, onClose, onSaved }) {
       else await labTestsApi.create(payload);
       onSaved();
     } catch (err) {
-      setError(apiMessage(err, "Could not save the test"));
+      if (!applyServerErrors(err, setFieldError, Object.keys(getValues()))) {
+        setError(apiMessage(err, "Could not save the test"));
+      }
     }
   };
 

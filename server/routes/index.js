@@ -15,5 +15,8 @@ router.use("/medicines", require("./medicine.routes"));
 router.use("/pharmacy", require("./pharmacy.routes"));
 router.use("/invoices", require("./invoice.routes"));
 router.use("/dashboard", require("./dashboard.routes"));
+router.use("/reports", require("./report.routes"));
+router.use("/employees", require("./employee.routes"));
+router.use("/audit-logs", require("./audit.routes"));
 
 module.exports = router;

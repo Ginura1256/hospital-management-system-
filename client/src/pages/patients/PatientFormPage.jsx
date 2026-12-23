@@ -16,7 +16,7 @@ import {
 } from "@mui/material";
 import PageHeader from "../../components/PageHeader";
 import { patientsApi } from "../../api/resources";
-import { apiMessage } from "../../api/client";
+import { apiMessage, applyServerErrors } from "../../api/client";
 
 const GENDERS = ["male", "female", "other"];
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
@@ -48,6 +48,8 @@ export default function PatientFormPage() {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
+    setError: setFieldError,
+    getValues,
   } = useForm({ defaultValues: EMPTY });
 
   useEffect(() => {
@@ -82,7 +84,9 @@ export default function PatientFormPage() {
         : await patientsApi.create(values);
       navigate(`/patients/${saved._id}`, { replace: true });
     } catch (err) {
-      setError(apiMessage(err, "Could not save patient"));
+      if (!applyServerErrors(err, setFieldError, Object.keys(getValues()))) {
+        setError(apiMessage(err, "Could not save patient"));
+      }
     }
   };
 

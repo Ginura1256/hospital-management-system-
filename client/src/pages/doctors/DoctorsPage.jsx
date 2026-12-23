@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Chip, IconButton, Stack, Tooltip } from "@mui/material";
+import { Button, Chip, IconButton, Stack, Tooltip } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import PageHeader from "../../components/PageHeader";
 import DataTable from "../../components/DataTable";
+import ErrorState from "../../components/ErrorState";
 import DoctorDialog from "./DoctorDialog";
 import useResourceList from "../../hooks/useResourceList";
 import { departmentsApi, doctorsApi } from "../../api/resources";
@@ -97,10 +98,13 @@ export default function DoctorsPage() {
       />
 
       <Stack spacing={2}>
-        {list.error && <Alert severity="error">{list.error}</Alert>}
+        <ErrorState message={list.error} onRetry={list.reload} sx={{ mb: 0 }} />
 
         <DataTable
+          emptyTitle="No doctors found"
+          emptyMessage="Try a different search or department."
           rows={list.rows}
+          error={list.error}
           columns={columns}
           loading={list.loading}
           rowCount={list.rowCount}

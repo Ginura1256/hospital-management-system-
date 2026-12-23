@@ -6,6 +6,9 @@ import { apiMessage } from "../api/client";
 export default function useResourceList(api, { search = "", extraParams } = {}) {
   const [rows, setRows] = useState([]);
   const [rowCount, setRowCount] = useState(0);
+  // Whatever else the list response carried beside the rows, such as a
+  // report's summary. Null for plain lists; nothing existing reads it.
+  const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 10 });
@@ -24,10 +27,12 @@ export default function useResourceList(api, { search = "", extraParams } = {}) 
       });
       setRows(res.items);
       setRowCount(res.pagination.total);
+      setMeta(res.data ?? null);
     } catch (err) {
       setError(apiMessage(err, "Could not load data"));
       setRows([]);
       setRowCount(0);
+      setMeta(null);
     } finally {
       setLoading(false);
     }
@@ -47,6 +52,7 @@ export default function useResourceList(api, { search = "", extraParams } = {}) 
   return {
     rows,
     rowCount,
+    meta,
     loading,
     error,
     paginationModel,

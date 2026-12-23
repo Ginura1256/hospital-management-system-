@@ -17,7 +17,7 @@ import {
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { doctorsApi } from "../../api/resources";
-import { apiMessage } from "../../api/client";
+import { apiMessage, applyServerErrors } from "../../api/client";
 
 const WEEKDAYS = [
   "monday",
@@ -47,6 +47,8 @@ export default function DoctorDialog({ open, doctor, departments, onClose, onSav
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
+    setError: setFieldError,
+    getValues,
   } = useForm({ defaultValues: EMPTY });
 
   const { fields, append, remove } = useFieldArray({ control, name: "availability" });
@@ -79,7 +81,9 @@ export default function DoctorDialog({ open, doctor, departments, onClose, onSav
       await doctorsApi.update(doctor._id, payload);
       onSaved();
     } catch (err) {
-      setError(apiMessage(err, "Could not save doctor"));
+      if (!applyServerErrors(err, setFieldError, Object.keys(getValues()))) {
+        setError(apiMessage(err, "Could not save doctor"));
+      }
     }
   };
 

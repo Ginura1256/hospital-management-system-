@@ -13,6 +13,10 @@ const LabRequest = require("./models/LabRequest");
 const Medicine = require("./models/Medicine");
 const Dispensing = require("./models/Dispensing");
 const Invoice = require("./models/Invoice");
+const Employee = require("./models/Employee");
+// AuditLog is deliberately not required here. The log is append-only, and the
+// seed honours that too: reseeding clears every other collection but leaves
+// the history of who did what untouched.
 const { LAB_STATUSES } = require("./constants/lab");
 const { ROLE_LIST, ROLES } = require("./constants/roles");
 const { RECORD_STATUSES } = require("./constants/medicalRecord");
@@ -38,6 +42,22 @@ const DEPARTMENTS = [
   { name: "Cardiology", description: "Heart and vascular conditions" },
   { name: "Paediatrics", description: "Care for infants, children and adolescents" },
   { name: "Orthopaedics", description: "Bones, joints and musculoskeletal injuries" },
+];
+
+// Fake staff, eight people. Seven are linked by username to seeded logins; the
+// porter has no login, as a porter would not. The admin login is left without
+// an employee record on purpose: it stands for a system account, which is the
+// usual reason a login exists with no person on the payroll behind it.
+// [firstName, lastName, jobTitle, department index or null, phone, joinDate, username or null]
+const EMPLOYEES = [
+  ["Asela", "Fernando", "Accounts Officer", null, "0771000001", "2021-03-01", "accountant"],
+  ["David", "Perera", "Consultant Cardiologist", 1, "0771000002", "2019-07-15", "doctor"],
+  ["Niluka", "Senanayake", "Consultant Paediatrician", 2, "0771000003", "2020-11-02", "doctor2"],
+  ["Nimal", "Bandara", "Staff Nurse", 0, "0771000004", "2022-01-10", "nurse"],
+  ["Rita", "Gunasekara", "Front Desk Officer", null, "0771000005", "2023-05-22", "receptionist"],
+  ["Lahiru", "Wijesinghe", "Medical Laboratory Technologist", null, "0771000006", "2021-09-13", "lab"],
+  ["Priya", "Jayawardena", "Pharmacist", null, "0771000007", "2022-06-01", "pharmacist"],
+  ["Sunil", "Rathnayake", "Hospital Porter", 3, "0771000008", "2024-02-19", null],
 ];
 
 // Fake data only. Never seed real patient information.
@@ -140,17 +160,30 @@ async function seedAppointments({ patients, doctors, createdBy, yesterday, today
       APPOINTMENT_STATUSES.COMPLETED,
       APPOINTMENT_STATUSES.CHECKED_IN,
     ];
+    let checkedIn = false;
     for (let i = 0; i < history.length && i < past.length; i += 1) {
       await place(doctor, today, past[i].startTime, past[i].endTime, history[i]);
+      if (history[i] === APPOINTMENT_STATUSES.CHECKED_IN) checkedIn = true;
+    }
+
+    // Before the first slot of the day has started there is no past to put a
+    // checked-in visit in, and without one there is no draft consultation, so
+    // the lab worklist and the consultation screen have nothing to show. A
+    // patient who has arrived early for a later slot is checked in exactly
+    // like this, so the first upcoming slot takes that role instead.
+    const later = [...upcoming];
+    if (!checkedIn && later.length) {
+      const slot = later.shift();
+      await place(doctor, today, slot.startTime, slot.endTime, APPOINTMENT_STATUSES.CHECKED_IN);
     }
 
     // Later today, when the clinic is still open.
-    if (upcoming.length) {
+    if (later.length) {
       await place(
         doctor,
         today,
-        upcoming[0].startTime,
-        upcoming[0].endTime,
+        later[0].startTime,
+        later[0].endTime,
         APPOINTMENT_STATUSES.SCHEDULED
       );
     }
@@ -323,8 +356,14 @@ function expiryIn(days) {
 // Three requests in three different states, so the lab worklist tabs are all
 // populated on a fresh seed.
 async function seedLab({ tests, records, labUser }) {
-  const draft = records.find((r) => r.status === "draft") || records[0];
-  if (!draft) return [];
+  // A draft only, never a fallback to another record. Lab requests can only be
+  // ordered while a consultation is a draft; putting a "requested" test on a
+  // final record would be seed data the application could never produce.
+  const draft = records.find((r) => r.status === RECORD_STATUSES.DRAFT);
+  if (!draft) {
+    console.warn("  (no draft consultation to attach worklist lab requests to)");
+    return [];
+  }
 
   const picks = [tests[0], tests[1], tests[6]];
   const states = [LAB_STATUSES.REQUESTED, LAB_STATUSES.SAMPLE_COLLECTED, LAB_STATUSES.RESULTED];
@@ -478,6 +517,7 @@ async function seed() {
     Medicine.deleteMany({}),
     Dispensing.deleteMany({}),
     Invoice.deleteMany({}),
+    Employee.deleteMany({}),
   ]);
 
   // Builds the unique partial index before anything is inserted, so the
@@ -488,6 +528,8 @@ async function seed() {
   await LabTest.syncIndexes();
   // One invoice per visit, and unique invoice numbers.
   await Invoice.syncIndexes();
+  // One employee per login.
+  await Employee.syncIndexes();
 
   const users = await User.insertMany([
     ...ROLE_LIST.map((role) => ({
@@ -621,6 +663,26 @@ async function seed() {
     accountantUser: users.find((u) => u.role === ROLES.ACCOUNTANT),
   });
 
+  // Through the employee service, so EMP- numbers come from the counter and
+  // the reference checks run exactly as they do for the admin screen.
+  const employeeService = require("./services/employee.service");
+  const employees = [];
+  for (const [firstName, lastName, jobTitle, dept, phone, joinDate, username] of EMPLOYEES) {
+    const user = username ? users.find((u) => u.username === username) : null;
+    employees.push(
+      await employeeService.create({
+        firstName,
+        lastName,
+        jobTitle,
+        department: dept === null ? "" : String(departments[dept]._id),
+        phone,
+        email: `${firstName}.${lastName}@citygeneral.example`.toLowerCase(),
+        joinDate,
+        user: user ? String(user._id) : "",
+      })
+    );
+  }
+
   console.log("\nSeeded users (fake data only):\n");
   console.log("  username      | password      | role");
   console.log("  --------------|---------------|-------------");
@@ -648,6 +710,12 @@ async function seed() {
   } else {
     console.log("  0 invoices (no finalised visits to bill)\n");
   }
+
+  const linked = employees.filter((e) => e.user).length;
+  console.log(
+    `  ${employees.length} employees (${employees[0].employeeId} to ${employees[employees.length - 1].employeeId}, ${linked} linked to a login)`
+  );
+  console.log("  audit log left untouched (append-only)\n");
 
   await mongoose.disconnect();
 }

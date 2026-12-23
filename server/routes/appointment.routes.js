@@ -3,6 +3,7 @@ const { param } = require("express-validator");
 const auth = require("../middleware/auth");
 const authorize = require("../middleware/authorize");
 const validate = require("../middleware/validate");
+const audit = require("../middleware/audit");
 const { PERMISSIONS } = require("../constants/permissions");
 const controller = require("../controllers/appointment.controller");
 const validators = require("../validators/appointment.validator");
@@ -19,10 +20,18 @@ router.use(auth);
 router.get("/", authorize(...can.read), controller.list);
 router.get("/:id", authorize(...can.read), validId, controller.get);
 
-router.post("/", authorize(...can.write), validators.book, validate, controller.book);
+router.post(
+  "/",
+  audit("create", "appointment", { summary: () => "Booked an appointment" }),
+  authorize(...can.write),
+  validators.book,
+  validate,
+  controller.book
+);
 
 router.patch(
   "/:id/reschedule",
+  audit("reschedule", "appointment", { summary: () => "Rescheduled an appointment" }),
   authorize(...can.write),
   validId,
   validators.reschedule,
@@ -32,6 +41,11 @@ router.patch(
 
 router.patch(
   "/:id/status",
+  // The new status is a workflow state (checked_in, completed...), not clinical.
+  audit("status_change", "appointment", {
+    summary: (_req, refs) =>
+      refs.status ? `Appointment status set to ${refs.status}` : "Changed appointment status",
+  }),
   authorize(...can.statusWrite),
   validId,
   validators.status,
@@ -41,6 +55,8 @@ router.patch(
 
 router.patch(
   "/:id/cancel",
+  // The cancel reason is free text and stays out of the log.
+  audit("cancel", "appointment", { summary: () => "Cancelled an appointment" }),
   authorize(...can.write),
   validId,
   validators.cancel,

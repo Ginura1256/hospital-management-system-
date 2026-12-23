@@ -8,7 +8,10 @@ import BiotechIcon from "@mui/icons-material/Biotech";
 import LocalPharmacyIcon from "@mui/icons-material/LocalPharmacy";
 import InventoryIcon from "@mui/icons-material/Inventory2";
 import ReceiptIcon from "@mui/icons-material/ReceiptLong";
-import { can, canRead, canWrite } from "./permissions";
+import AssessmentIcon from "@mui/icons-material/Assessment";
+import BadgeIcon from "@mui/icons-material/Badge";
+import HistoryIcon from "@mui/icons-material/History";
+import { can, canRead, canWrite, reportsFor } from "./permissions";
 
 // Menu items are derived from the same matrix the server enforces, so the sidebar
 // cannot drift from the API. Departments is admin-only because a read-only
@@ -66,10 +69,29 @@ const ITEMS = [
     show: (role) => canRead(role, "invoices"),
   },
   {
+    label: "Reports",
+    to: "/reports",
+    icon: AssessmentIcon,
+    // Shown if the role may open at least one of the three reports.
+    show: (role) => reportsFor(role).length > 0,
+  },
+  {
     label: "Departments",
     to: "/departments",
     icon: ApartmentIcon,
     show: (role) => canWrite(role, "departments"),
+  },
+  {
+    label: "Staff",
+    to: "/staff",
+    icon: BadgeIcon,
+    show: (role) => canRead(role, "employees"),
+  },
+  {
+    label: "Audit Log",
+    to: "/audit",
+    icon: HistoryIcon,
+    show: (role) => canRead(role, "auditLogs"),
   },
 ];
 

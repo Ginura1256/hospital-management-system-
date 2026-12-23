@@ -4,6 +4,7 @@ import { Alert, Button, Snackbar, Stack } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import PageHeader from "../../components/PageHeader";
 import DataTable from "../../components/DataTable";
+import ErrorState from "../../components/ErrorState";
 import StatusChip from "../../components/StatusChip";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import useResourceList from "../../hooks/useResourceList";
@@ -201,7 +202,7 @@ export default function AppointmentsPage() {
           showDoctor={!ownOnly}
         />
 
-        {list.error && <Alert severity="error">{list.error}</Alert>}
+        <ErrorState message={list.error} onRetry={list.reload} sx={{ mb: 0 }} />
         {actionError && (
           <Alert severity="error" onClose={() => setActionError("")}>
             {actionError}
@@ -209,7 +210,10 @@ export default function AppointmentsPage() {
         )}
 
         <DataTable
+          emptyTitle="No appointments"
+          emptyMessage="Nothing is booked for this date and filter."
           rows={list.rows}
+          error={list.error}
           columns={columns}
           loading={list.loading}
           rowCount={list.rowCount}

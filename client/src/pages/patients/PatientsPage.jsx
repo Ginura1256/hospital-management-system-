@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Button, InputAdornment, Stack, TextField } from "@mui/material";
+import { Button, InputAdornment, Stack, TextField } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import SearchIcon from "@mui/icons-material/Search";
 import PageHeader from "../../components/PageHeader";
 import DataTable from "../../components/DataTable";
+import ErrorState from "../../components/ErrorState";
 import useResourceList from "../../hooks/useResourceList";
 import useDebounce from "../../hooks/useDebounce";
 import { patientsApi } from "../../api/resources";
@@ -82,10 +83,13 @@ export default function PatientsPage() {
           }}
         />
 
-        {list.error && <Alert severity="error">{list.error}</Alert>}
+        <ErrorState message={list.error} onRetry={list.reload} sx={{ mb: 0 }} />
 
         <DataTable
+          emptyTitle={debouncedSearch ? "No matching patients" : "No patients yet"}
+          emptyMessage={debouncedSearch ? "Try a name, patient ID or phone number." : undefined}
           rows={list.rows}
+          error={list.error}
           columns={columns}
           loading={list.loading}
           rowCount={list.rowCount}

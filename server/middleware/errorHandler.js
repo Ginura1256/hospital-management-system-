@@ -1,10 +1,31 @@
 const ApiError = require("../utils/ApiError");
+const { writeAudit } = require("../services/audit.service");
+const { PATH_ENTITIES, AUDIT_OUTCOMES } = require("../constants/audit");
 
 function notFound(req, _res, next) {
   next(ApiError.notFound(`Route not found: ${req.method} ${req.originalUrl}`));
 }
 
-function errorHandler(err, _req, res, _next) {
+// Every 403 is an access decision worth keeping. Routes carrying an audit tag
+// record their own denials as the specific action refused; this catches the
+// rest - reads, lists, PDFs - so no denial goes unrecorded.
+function recordDenial(req, res) {
+  if (res.locals?.audited) return;
+
+  // The path only, never the query string: a query can carry search terms.
+  const path = (req.originalUrl || "").split("?")[0];
+  const segment = path.replace(/^\/api\//, "").split("/")[0];
+
+  writeAudit(req, {
+    action: "access_denied",
+    entity: PATH_ENTITIES[segment] || "other",
+    entityId: req.params?.id || "",
+    summary: `${req.method} ${path}`,
+    outcome: AUDIT_OUTCOMES.DENIED,
+  });
+}
+
+function errorHandler(err, req, res, _next) {
   const isProd = process.env.NODE_ENV === "production";
 
   let statusCode = err.statusCode || 500;
@@ -29,6 +50,8 @@ function errorHandler(err, _req, res, _next) {
     console.error(err);
     if (isProd) message = "Internal server error";
   }
+
+  if (statusCode === 403) recordDenial(req, res);
 
   res.status(statusCode).json({
     success: false,

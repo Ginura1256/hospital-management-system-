@@ -12,7 +12,9 @@ async function login(username, password) {
   const matches = await user.comparePassword(password);
   if (!matches) throw invalid;
 
-  if (!user.active) throw ApiError.forbidden("Account is deactivated");
+  // 401 like the session check in middleware/auth.js: one status for "cannot
+  // be signed in", whatever the reason.
+  if (!user.active) throw ApiError.unauthorized("Account is deactivated");
 
   user.passwordHash = undefined;
   return user;

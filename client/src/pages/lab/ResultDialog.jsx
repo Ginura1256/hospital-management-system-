@@ -13,7 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import { labRequestsApi } from "../../api/resources";
-import { apiMessage } from "../../api/client";
+import { apiMessage, applyServerErrors } from "../../api/client";
 
 const FLAGS = [
   { value: "normal", label: "Normal" },
@@ -29,6 +29,8 @@ export default function ResultDialog({ open, request, onClose, onSaved }) {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
+    setError: setFieldError,
+    getValues,
   } = useForm({ defaultValues: { resultValue: "", resultUnit: "", flag: "normal", resultNotes: "" } });
 
   useEffect(() => {
@@ -45,7 +47,9 @@ export default function ResultDialog({ open, request, onClose, onSaved }) {
       await labRequestsApi.result(request._id, values);
       onSaved();
     } catch (err) {
-      setError(apiMessage(err, "Could not save the result"));
+      if (!applyServerErrors(err, setFieldError, Object.keys(getValues()))) {
+        setError(apiMessage(err, "Could not save the result"));
+      }
     }
   };
 

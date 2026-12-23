@@ -12,7 +12,7 @@ import {
   TextField,
 } from "@mui/material";
 import { medicinesApi } from "../../api/resources";
-import { apiMessage } from "../../api/client";
+import { apiMessage, applyServerErrors } from "../../api/client";
 
 const FORMS = [
   "tablet",
@@ -47,6 +47,8 @@ export default function MedicineDialog({ open, medicine, onClose, onSaved }) {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
+    setError: setFieldError,
+    getValues,
   } = useForm({ defaultValues: EMPTY });
 
   useEffect(() => {
@@ -90,7 +92,9 @@ export default function MedicineDialog({ open, medicine, onClose, onSaved }) {
       else await medicinesApi.create(payload);
       onSaved();
     } catch (err) {
-      setError(apiMessage(err, "Could not save the medicine"));
+      if (!applyServerErrors(err, setFieldError, Object.keys(getValues()))) {
+        setError(apiMessage(err, "Could not save the medicine"));
+      }
     }
   };
 

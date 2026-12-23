@@ -57,7 +57,26 @@ export const PERMISSIONS = {
     read: ALL_STAFF,
     revenue: ["admin", "accountant"],
   },
+  reports: {
+    patients: ["admin", "receptionist"],
+    appointments: ["admin", "receptionist"],
+    revenue: ["admin", "accountant"],
+  },
+  employees: {
+    read: ["admin"],
+    write: ["admin"],
+  },
+  auditLogs: {
+    read: ["admin"],
+  },
 };
+
+// The reports a role may open, in the order the tabs show them.
+export function reportsFor(role) {
+  return ["patients", "appointments", "revenue"].filter((type) =>
+    PERMISSIONS.reports[type].includes(role)
+  );
+}
 
 export function canEditVitals(role) {
   return PERMISSIONS.medicalRecords.vitals.includes(role);
