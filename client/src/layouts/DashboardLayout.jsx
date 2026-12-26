@@ -41,53 +41,72 @@ export default function DashboardLayout() {
   return (
     <Box sx={{ display: "flex" }}>
       <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
-        <Toolbar>
+        <Toolbar sx={{ gap: { xs: 1, sm: 0 } }}>
+          {/* The menu collapses behind this button below 900 px (phones and
+              upright tablets). From 900 px up the menu is always shown. */}
           <IconButton
             color="inherit"
             edge="start"
+            aria-label="Open menu"
             onClick={() => setMobileOpen(!mobileOpen)}
-            sx={{ mr: 2, display: { sm: "none" } }}
+            sx={{ mr: { sm: 2 }, display: { md: "none" } }}
           >
             <MenuIcon />
           </IconButton>
 
-          <Typography variant="h6" sx={{ flexGrow: 1 }}>
-            Hospital Management System
+          {/* minWidth 0 lets the title shrink, so it can never push the role
+              badge and Logout off a narrow screen. Phones get a short title. */}
+          <Typography variant="h6" noWrap sx={{ flexGrow: 1, minWidth: 0 }}>
+            <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+              Hospital Management System
+            </Box>
+            <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>
+              HMS
+            </Box>
           </Typography>
 
           <Chip
             label={ROLE_LABELS[user?.role] ?? user?.role}
             size="small"
-            sx={{ mr: 2, bgcolor: "rgba(255,255,255,0.18)", color: "#fff" }}
+            sx={{ mr: { xs: 0, sm: 2 }, bgcolor: "rgba(255,255,255,0.18)", color: "#fff", flexShrink: 0 }}
           />
-          <Typography variant="body2" sx={{ mr: 2, display: { xs: "none", md: "block" } }}>
+          <Typography variant="body2" noWrap sx={{ mr: 2, display: { xs: "none", md: "block" } }}>
             {user?.name}
           </Typography>
-          <Button color="inherit" startIcon={<LogoutIcon />} onClick={handleLogout}>
+          {/* An icon on phones, where the word would crowd the bar. */}
+          <IconButton color="inherit" aria-label="Logout" onClick={handleLogout} sx={{ display: { xs: "inline-flex", sm: "none" } }}>
+            <LogoutIcon />
+          </IconButton>
+          <Button
+            color="inherit"
+            startIcon={<LogoutIcon />}
+            onClick={handleLogout}
+            sx={{ display: { xs: "none", sm: "inline-flex" }, flexShrink: 0 }}
+          >
             Logout
           </Button>
         </Toolbar>
       </AppBar>
 
-      <Box component="nav" sx={{ width: { sm: DRAWER_WIDTH }, flexShrink: { sm: 0 } }}>
+      <Box component="nav" sx={{ width: { md: DRAWER_WIDTH }, flexShrink: { md: 0 } }}>
         <Drawer
           variant="temporary"
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
           ModalProps={{ keepMounted: true }}
           sx={{
-            display: { xs: "block", sm: "none" },
+            display: { xs: "block", md: "none" },
             "& .MuiDrawer-paper": { width: DRAWER_WIDTH, boxSizing: "border-box" },
           }}
         >
-          <Sidebar role={user?.role} />
+          <Sidebar role={user?.role} onNavigate={() => setMobileOpen(false)} />
         </Drawer>
 
         <Drawer
           variant="permanent"
           open
           sx={{
-            display: { xs: "none", sm: "block" },
+            display: { xs: "none", md: "block" },
             "& .MuiDrawer-paper": { width: DRAWER_WIDTH, boxSizing: "border-box" },
           }}
         >
@@ -95,7 +114,19 @@ export default function DashboardLayout() {
         </Drawer>
       </Box>
 
-      <Box component="main" sx={{ flexGrow: 1, p: 3, minHeight: "100vh" }}>
+      {/* minWidth 0 is what keeps wide content (tables) from stretching the
+          whole page past the screen edge; wide content now scrolls inside
+          its own box instead. Phones get tighter padding. */}
+      <Box
+        component="main"
+        sx={{
+          flexGrow: 1,
+          minWidth: 0,
+          width: { md: `calc(100% - ${DRAWER_WIDTH}px)` },
+          p: { xs: 2, sm: 3 },
+          minHeight: "100vh",
+        }}
+      >
         <Toolbar />
         <Outlet />
       </Box>

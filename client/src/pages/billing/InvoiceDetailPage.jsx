@@ -34,6 +34,7 @@ import InvoiceStatusChip from "./InvoiceStatusChip";
 import PaymentDialog from "./PaymentDialog";
 import DiscountDialog from "./DiscountDialog";
 import VoidDialog from "./VoidDialog";
+import useDevice from "../../hooks/useDevice";
 
 const TYPE_LABELS = { consultation: "Consultation", lab: "Laboratory", pharmacy: "Pharmacy", admission: "Ward stay" };
 
@@ -54,6 +55,7 @@ export default function InvoiceDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { isPhone } = useDevice();
 
   const [invoice, setInvoice] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -208,6 +210,33 @@ export default function InvoiceDetailPage() {
             Charges
           </Typography>
 
+          {/* Phones: description and amount on one line, quantity under it.
+              In the table the amount is the last column, off a phone screen. */}
+          {isPhone ? (
+            <Stack divider={<Divider flexItem />} spacing={1}>
+              {invoice.lineItems.map((item) => (
+                <Stack key={item._id} direction="row" justifyContent="space-between" spacing={1.5}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="body2" sx={{ wordBreak: "break-word" }}>
+                      {item.description}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {TYPE_LABELS[item.type] || item.type}
+                      {item.quantity > 1 ? ` · ${item.quantity} × ${formatCents(item.unitPrice)}` : ""}
+                    </Typography>
+                  </Box>
+                  <Typography variant="body2" sx={{ whiteSpace: "nowrap", fontWeight: 500 }}>
+                    {formatCents(item.amount)}
+                  </Typography>
+                </Stack>
+              ))}
+              {invoice.lineItems.length === 0 && (
+                <Typography variant="body2" color="text.secondary">
+                  No charges on this invoice.
+                </Typography>
+              )}
+            </Stack>
+          ) : (
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -239,6 +268,7 @@ export default function InvoiceDetailPage() {
               )}
             </TableBody>
           </Table>
+          )}
 
           <Divider sx={{ my: 2 }} />
 
@@ -267,6 +297,31 @@ export default function InvoiceDetailPage() {
             <Typography variant="body2" color="text.secondary">
               No payments recorded yet.
             </Typography>
+          ) : isPhone ? (
+            // Phones: one row per payment with the receipt button in reach.
+            <Stack divider={<Divider flexItem />} spacing={1}>
+              {invoice.payments.map((payment) => (
+                <Stack key={payment._id} direction="row" alignItems="center" spacing={1}>
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography variant="body2">
+                      {payment.receiptNo} · {formatCents(payment.amount)}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ textTransform: "capitalize" }}>
+                      {String(payment.receivedAt).slice(0, 10)} · {payment.method.replace("_", " ")}
+                      {payment.reference ? ` · ${payment.reference}` : ""}
+                    </Typography>
+                  </Box>
+                  <IconButton
+                    aria-label={`Receipt ${payment.receiptNo} PDF`}
+                    href={invoicesApi.receiptUrl(invoice._id, payment._id)}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    <ReceiptLongIcon />
+                  </IconButton>
+                </Stack>
+              ))}
+            </Stack>
           ) : (
             <Table size="small">
               <TableHead>

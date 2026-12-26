@@ -231,6 +231,7 @@ export default function AppointmentsPage() {
         )}
 
         <DataTable
+        mobileTitle="patient"
           emptyTitle="No appointments"
           emptyMessage="Nothing is booked for this date and filter."
           rows={list.rows}

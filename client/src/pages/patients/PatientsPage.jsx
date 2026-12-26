@@ -86,6 +86,7 @@ export default function PatientsPage() {
         <ErrorState message={list.error} onRetry={list.reload} sx={{ mb: 0 }} />
 
         <DataTable
+        mobileTitle="name"
           emptyTitle={debouncedSearch ? "No matching patients" : "No patients yet"}
           emptyMessage={debouncedSearch ? "Try a name, patient ID or phone number." : undefined}
           rows={list.rows}

@@ -125,15 +125,20 @@ export default function DashboardPage() {
                     {group.title}
                   </Typography>
                 </Stack>
+                {/* Phones: two cards per row so a section is not one long
+                    column; a money card takes the full row, because an
+                    amount like Rs 12,302.00 does not fit half a phone. */}
                 <Box
                   sx={{
                     display: "grid",
-                    gap: 2,
-                    gridTemplateColumns: { xs: "1fr", sm: `repeat(${Math.min(n, 2)}, 1fr)`, md: `repeat(${n}, 1fr)` },
+                    gap: { xs: 1.5, sm: 2 },
+                    gridTemplateColumns: { xs: n === 1 ? "1fr" : "repeat(2, 1fr)", sm: `repeat(${Math.min(n, 2)}, 1fr)`, md: `repeat(${n}, 1fr)` },
                   }}
                 >
                   {group.cards.map((card) => (
-                    <StatCard key={card.key || card.label} {...card} tone={toneFor(card)} to={cardLink(card.key)} />
+                    <Box key={card.key || card.label} sx={{ minWidth: 0, gridColumn: { xs: card.money && n > 1 ? "span 2" : "auto", sm: "auto" } }}>
+                      <StatCard {...card} tone={toneFor(card)} to={cardLink(card.key)} />
+                    </Box>
                   ))}
                 </Box>
               </Box>

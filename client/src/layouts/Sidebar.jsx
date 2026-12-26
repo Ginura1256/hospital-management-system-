@@ -2,7 +2,9 @@ import { List, ListItemButton, ListItemIcon, ListItemText, Toolbar, Divider } fr
 import { useLocation, useNavigate } from "react-router-dom";
 import { navForRole } from "../config/navByRole";
 
-export default function Sidebar({ role }) {
+// onNavigate lets the collapsible menu on phones and tablets close itself once
+// a page is chosen, instead of staying open over the page just opened.
+export default function Sidebar({ role, onNavigate }) {
   const items = navForRole(role);
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -13,7 +15,14 @@ export default function Sidebar({ role }) {
       <Divider />
       <List>
         {items.map(({ label, to, icon: Icon }) => (
-          <ListItemButton key={to} selected={pathname === to} onClick={() => navigate(to)}>
+          <ListItemButton
+            key={to}
+            selected={pathname === to}
+            onClick={() => {
+              navigate(to);
+              onNavigate?.();
+            }}
+          >
             <ListItemIcon>
               <Icon />
             </ListItemIcon>

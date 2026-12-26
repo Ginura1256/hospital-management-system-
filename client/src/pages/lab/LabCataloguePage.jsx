@@ -158,6 +158,7 @@ export default function LabCataloguePage() {
         />
 
         <DataTable
+        mobileTitle="name"
           emptyTitle="No lab tests"
           emptyMessage="The test catalogue is empty or nothing matches the search."
           rows={list.rows}

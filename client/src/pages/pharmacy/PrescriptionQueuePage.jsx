@@ -24,8 +24,10 @@ import { pharmacyApi } from "../../api/resources";
 import { apiMessage } from "../../api/client";
 import { formatDate } from "../../utils/dates";
 import DispenseDialog from "./DispenseDialog";
+import useDevice from "../../hooks/useDevice";
 
 export default function PrescriptionQueuePage() {
+  const { isPhone } = useDevice();
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -111,6 +113,34 @@ export default function PrescriptionQueuePage() {
 
                   <Divider />
 
+                  {/* Phones: one stacked block per line, Dispense on its own
+                      row. In a table the button is the last column, off the
+                      edge of a phone screen. */}
+                  {isPhone ? (
+                    <Stack divider={<Divider flexItem />} spacing={1.5}>
+                      {record.prescriptions.map((line) => (
+                        <Stack key={line._id} spacing={0.75}>
+                          <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                            <Typography variant="subtitle2">{line.medicineName}</Typography>
+                            {line.dispensed && <Chip size="small" color="success" label="Dispensed" />}
+                          </Stack>
+                          <Typography variant="body2" color="text.secondary">
+                            {[line.dose, line.frequency, line.durationDays ? `${line.durationDays} days` : null].filter(Boolean).join(" · ") || "-"}
+                          </Typography>
+                          {line.instructions && (
+                            <Typography variant="body2" color="text.secondary">
+                              {line.instructions}
+                            </Typography>
+                          )}
+                          {!line.dispensed && (
+                            <Button variant="outlined" fullWidth onClick={() => setDispensing({ record, line })}>
+                              Dispense
+                            </Button>
+                          )}
+                        </Stack>
+                      ))}
+                    </Stack>
+                  ) : (
                   <Table size="small">
                     <TableHead>
                       <TableRow>
@@ -147,6 +177,7 @@ export default function PrescriptionQueuePage() {
                       ))}
                     </TableBody>
                   </Table>
+                  )}
                 </Stack>
               </CardContent>
             </Card>

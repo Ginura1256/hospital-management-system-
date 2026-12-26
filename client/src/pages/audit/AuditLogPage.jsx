@@ -151,6 +151,7 @@ export default function AuditLogPage() {
       <ErrorState message={list.error} onRetry={list.reload} />
 
       <DataTable
+        mobileTitle="summary"
         rows={list.rows}
         error={list.error}
         columns={columns}

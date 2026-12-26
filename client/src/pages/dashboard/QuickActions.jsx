@@ -30,7 +30,9 @@ export default function QuickActions({ role }) {
   if (!actions.length) return null;
 
   return (
-    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+    // Phones: one full-width button per row, so they line up instead of
+    // stacking at three different widths. Wider screens: side by side.
+    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ width: { xs: "100%", sm: "auto" } }}>
       {actions.map(({ label, href, icon }, i) => {
         const Icon = ICONS[icon];
         return (
@@ -40,6 +42,7 @@ export default function QuickActions({ role }) {
             to={href}
             variant={i === 0 ? "contained" : "outlined"}
             startIcon={Icon ? <Icon /> : undefined}
+            sx={{ flex: { xs: "1 1 100%", sm: "0 0 auto" } }}
           >
             {label}
           </Button>

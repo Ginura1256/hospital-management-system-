@@ -140,6 +140,7 @@ export default function StaffPage() {
         <ErrorState message={list.error || actionError} onRetry={list.error ? list.reload : undefined} sx={{ mb: 0 }} />
 
         <DataTable
+        mobileTitle="name"
           rows={list.rows}
           error={list.error}
           columns={columns}

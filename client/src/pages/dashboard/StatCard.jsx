@@ -19,7 +19,7 @@ export default function StatCard({ label, value, money, hint, to, tone }) {
   const text = money ? formatCents(value) : String(value ?? "");
 
   const body = (
-    <CardContent sx={{ py: 2, "&:last-child": { pb: 2 } }}>
+    <CardContent sx={{ px: { xs: 1.5, sm: 2 }, py: { xs: 1.5, sm: 2 }, "&:last-child": { pb: { xs: 1.5, sm: 2 } } }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ height: 24 }}>
         <Typography variant="body2" color="text.secondary" noWrap>
           {label}
@@ -27,7 +27,7 @@ export default function StatCard({ label, value, money, hint, to, tone }) {
         {to && <ChevronRightIcon fontSize="small" color="action" sx={{ ml: 1, flexShrink: 0 }} />}
       </Stack>
 
-      <Box sx={{ height: 48, display: "flex", alignItems: "center", minWidth: 0 }}>
+      <Box sx={{ height: { xs: 40, sm: 48 }, display: "flex", alignItems: "center", minWidth: 0 }}>
         <Tooltip title={text} placement="top-start" disableInteractive>
           <Typography
             component="div"
@@ -37,7 +37,7 @@ export default function StatCard({ label, value, money, hint, to, tone }) {
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
-              fontSize: money ? { xs: "1.5rem", md: "1.75rem" } : { xs: "1.75rem", md: "2.125rem" },
+              fontSize: money ? { xs: "1.4rem", md: "1.75rem" } : { xs: "1.6rem", md: "2.125rem" },
               ...(tone && { color: `${tone}.main` }),
             }}
           >

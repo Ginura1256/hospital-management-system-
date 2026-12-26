@@ -269,6 +269,7 @@ export default function AdmissionsPage() {
         <>
           <ErrorState message={list.error} onRetry={list.reload} />
           <DataTable
+        mobileTitle="patient"
             rows={list.rows}
             error={list.error}
             columns={columns}
