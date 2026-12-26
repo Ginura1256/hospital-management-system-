@@ -10,6 +10,7 @@ import RevenueChart from "./RevenueChart";
 import QuickActions from "./QuickActions";
 import { QUEUES } from "./roleQueues";
 import { linkForCard } from "./cardLinks";
+import { groupCards, toneFor } from "./cardGroups";
 import { canOpen } from "../../config/routeAccess";
 
 export default function DashboardPage() {
@@ -97,22 +98,48 @@ export default function DashboardPage() {
 
       {error && <Alert severity="error">{error}</Alert>}
 
-      <Box
-        sx={{
-          display: "grid",
-          gap: 2,
-          gridTemplateColumns: {
-            xs: "1fr",
-            sm: "repeat(2, 1fr)",
-            md: "repeat(4, 1fr)",
-          },
-        }}
-      >
-        {loading
-          ? Array.from({ length: 4 }).map((_, i) => (
+      {/* Cards in labelled sections. Each section's width grows with its
+          number of cards, so small sections share a row and big ones wrap
+          onto their own, whatever mix of sections a role has. */}
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 3, alignItems: "flex-start" }}>
+        {loading ? (
+          <Box sx={{ flex: "1 1 100%", display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(4, 1fr)" } }}>
+            {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} variant="rounded" height={110} />
-            ))
-          : cards.map((card) => <StatCard key={card.key || card.label} {...card} to={cardLink(card.key)} />)}
+            ))}
+          </Box>
+        ) : (
+          groupCards(cards).map((group) => {
+            const Icon = group.icon;
+            const n = group.cards.length;
+            return (
+              <Box
+                key={group.id}
+                component="section"
+                aria-label={group.title}
+                sx={{ flex: { xs: "1 1 100%", sm: `${n} 1 ${n * 210}px` }, minWidth: 0 }}
+              >
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+                  <Icon fontSize="small" color="primary" />
+                  <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.5, letterSpacing: 1 }}>
+                    {group.title}
+                  </Typography>
+                </Stack>
+                <Box
+                  sx={{
+                    display: "grid",
+                    gap: 2,
+                    gridTemplateColumns: { xs: "1fr", sm: `repeat(${Math.min(n, 2)}, 1fr)`, md: `repeat(${n}, 1fr)` },
+                  }}
+                >
+                  {group.cards.map((card) => (
+                    <StatCard key={card.key || card.label} {...card} tone={toneFor(card)} to={cardLink(card.key)} />
+                  ))}
+                </Box>
+              </Box>
+            );
+          })
+        )}
       </Box>
 
       {!loading && !error && cards.length === 0 && (
